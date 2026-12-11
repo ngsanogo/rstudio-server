@@ -9,14 +9,22 @@ under that license. This project does not ask contributors to assign copyright.
 ## Getting started
 
 ```bash
-scripts/lint.sh        # hadolint, shellcheck, compose config and safety guards
+mise install           # optional: actionlint, shellcheck, zizmor, hadolint, gitleaks
+scripts/lint.sh        # Dockerfile, shell, workflows, secrets, compose guards
 scripts/smoke-test.sh  # build, start, ownership, sign-in page (needs Docker)
 ```
+
+Without mise, `lint.sh` still runs hadolint and shellcheck via Docker images;
+actionlint, zizmor and gitleaks are skipped locally and required in CI.
+
+Quality and security on every pull request: CI (`lint`, `smoke`, `ci-ok`),
+CodeQL (GitHub Actions), dependency-review, Trivy config scan. SonarCloud uses
+Automatic Analysis (GitHub App) with [`.sonarcloud.properties`](.sonarcloud.properties).
 
 ## Conventions
 
 - Keep changes small and focused.
-- Do not commit `.env`, `.data/`, password hashes, or host-specific paths.
+- Do not commit `.env`, `host-shadow`, password hashes, or host-specific paths.
 - Commits follow [Conventional Commits](https://www.conventionalcommits.org)
   (`feat:`, `fix:`, `docs:`, `chore:`). Do not add `Co-authored-by:` trailers.
 

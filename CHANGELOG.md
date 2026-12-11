@@ -1,5 +1,29 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- Workbench state (R library, IDE state, preferences) uses Docker named volumes
+  instead of a `.data/` bind mount on the repo disk. `DATA_DIR` is removed.
+  An existing `.data/` tree is no longer mounted; start fresh or copy into the
+  volumes by hand if you need the old library.
+- A second workbench is `PORT=8788 docker compose -p other up -d` (no
+  `DATA_DIR`).
+
+### Changed
+
+- `scripts/write-env.sh` creates `host-shadow` and sets `HOST_SHADOW` on hosts
+  without `/etc/shadow` (macOS), so setup is the same two commands everywhere.
+- Documentation rewritten for a shorter, neutral install path.
+
+### Added
+
+- CodeQL (`actions`, security-extended), SonarCloud properties, Trivy
+  (config + image), dependency-review, gitleaks, actionlint and zizmor.
+- `mise.toml` pins the lint tools; CI installs them via mise-action.
+- `ci-ok` aggregates lint and smoke for a single required check.
+
 ## 0.1.0
 
 - Initial public release under the MIT License.

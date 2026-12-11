@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the image and starts it on an isolated compose project (own port,
-# DATA_DIR, home and shadow), so it is safe next to a live workbench.
+# home and shadow), so it is safe next to a live workbench.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -39,11 +39,14 @@ home_files_belong_to_the_caller() {
 	[ "$(owner_of "$home/probe")" = "$(id -u)" ] && [ "$(owner_of "$home/existing")" = "$(id -u)" ]
 }
 
-durable_state_is_the_bind_mounts() {
-	local dir
-	for dir in r-library rstudio-state rstudio-config; do
-		[ "$(owner_of "$workdir/data/$dir")" = "$(id -u)" ] || { printf '%s not owned by the caller\n' "$dir"; return 1; }
-	done
+workbench_state_is_writable() {
+	# shellcheck disable=SC2016
+	in_container bash -c '
+		uid="$(id -u)"
+		for dir in /var/lib/workbench/r-library /var/lib/workbench/rstudio-state /var/lib/workbench/rstudio-config; do
+			[ "$(stat -c %u "$dir")" = "$uid" ] || { printf "%s not owned by session user\n" "$dir"; exit 1; }
+		done
+	'
 	in_container Rscript -e 'p <- .libPaths()[1]; stopifnot(startsWith(p, "/var/lib/workbench/r-library/"), file.access(p, 2) == 0)'
 }
 
@@ -53,7 +56,7 @@ rstudio_serves_the_sign_in_page() {
 	case "$url" in *auth-sign-in*) ;; *) printf 'landed on %s\n' "$url"; return 1 ;; esac
 }
 
-mkdir -p "$home" "$workdir/data"
+mkdir -p "$home"
 touch "$home/existing"
 cat > "$env_file" <<EOF
 HOST_USER=$ACCOUNT
@@ -62,7 +65,6 @@ HOST_GID=$(id -g)
 HOME_DIR=$home
 HOST_SHADOW=$workdir/shadow
 PORT=$PORT
-DATA_DIR=$workdir/data
 IMAGE=$IMAGE
 EOF
 
@@ -73,7 +75,7 @@ compose up --detach --wait --wait-timeout 180 # waits for the compose healthchec
 
 check "session account is the host account at the mounted home" session_is_the_host_account
 check "files in the home stay the caller's" home_files_belong_to_the_caller
-check "durable mounts are owned by the caller, R library is one of them" durable_state_is_the_bind_mounts
+check "workbench volumes are owned by the session, R library is writable" workbench_state_is_writable
 check "an unauthenticated visit lands on sign-in" rstudio_serves_the_sign_in_page
 
 [ "$failures" -eq 0 ] || { printf '\n%s check(s) failed\n' "$failures"; exit 1; }

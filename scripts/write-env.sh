@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Writes .env: who you are on this machine and where your home is.
+# On hosts without /etc/shadow (macOS), also creates host-shadow for sign-in.
 #
 #   scripts/write-env.sh        # refuses to clobber an existing .env
 #   scripts/write-env.sh -f     # overwrite it, keeping your own overrides
@@ -30,7 +31,7 @@ case "$link" in
 	*) timezone=Etc/UTC ;;
 esac
 
-# On -f keep what the user set (HOME_DIR, DATA_DIR, PORT, ...); refresh the rest.
+# On -f keep what the user set (HOME_DIR, PORT, HOST_SHADOW, ...); refresh the rest.
 preserve=""
 if [ -e "$target" ]; then
 	preserve="$(grep -E -v '^(#|$|HOST_USER=|HOST_UID=|HOST_GID=|TZ=)' "$target" || true)"
@@ -59,10 +60,59 @@ chmod 0600 "$tmp"
 mv "$tmp" "$target"
 trap - EXIT
 
+# Hosts without /etc/shadow need a local password file for RStudio sign-in.
+# Skip when writing a non-default target (lint) or when stdin is not a TTY.
+ensure_host_shadow() {
+	local image shadow_path hash pw env_tmp
+	if [ -e /etc/shadow ]; then
+		return 0
+	fi
+	if [ "$target" != .env ]; then
+		return 0
+	fi
+	if [ ! -t 0 ]; then
+		printf 'no /etc/shadow and no TTY: set HOST_SHADOW in %s before starting\n' "$target" >&2
+		return 0
+	fi
+	if grep -q '^HOST_SHADOW=' "$target" && [ "$force" = false ]; then
+		return 0
+	fi
+
+	shadow_path="$PWD/host-shadow"
+	image="$(grep -E '^IMAGE=' "$target" 2>/dev/null | head -1 | cut -d= -f2- || true)"
+	image="${image:-rstudio-workbench}"
+
+	if ! docker image inspect "$image" >/dev/null 2>&1; then
+		printf 'building image %s (needed to hash the sign-in password)\n' "$image" >&2
+		IMAGE="$image" docker compose build
+	fi
+
+	printf 'Password for RStudio sign-in: ' >&2
+	stty -echo
+	IFS= read -r pw
+	stty echo
+	printf '\n' >&2
+	if [ -z "$pw" ]; then
+		printf 'empty password refused\n' >&2
+		exit 1
+	fi
+	hash="$(printf '%s' "$pw" | docker run --rm -i --entrypoint openssl "$image" passwd -6 -stdin)"
+	unset pw
+
+	(umask 077; printf '%s:%s:\n' "$(id -un)" "$hash" > "$shadow_path")
+
+	# Drop any prior HOST_SHADOW line, then append the absolute path.
+	env_tmp="$(mktemp "$target.XXXXXX")"
+	grep -v '^HOST_SHADOW=' "$target" > "$env_tmp" || true
+	printf 'HOST_SHADOW=%s\n' "$shadow_path" >> "$env_tmp"
+	chmod 0600 "$env_tmp"
+	mv "$env_tmp" "$target"
+
+	printf 'wrote %s and set HOST_SHADOW\n' "$shadow_path"
+}
+
+ensure_host_shadow
+
 printf 'wrote %s:\n' "$target"
 sed 's/^/  /' "$target"
-
-# macOS keeps no /etc/shadow; say what to do before `compose up` fails on the mount.
-if [ ! -e /etc/shadow ] && ! grep -q '^HOST_SHADOW=' "$target"; then
-	printf '\nthis host has no /etc/shadow: set HOST_SHADOW before starting (README, "On macOS")\n' >&2
-fi
+printf '\nNext: docker compose up -d --wait\nThen open http://localhost:8787\n'
