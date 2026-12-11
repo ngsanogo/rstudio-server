@@ -1,11 +1,15 @@
 name: CI
 
-# The base image and TeX move, so every push and Dependabot PR rebuilds and
-# smoke-tests it. Lint covers Dockerfile, shell, compose, workflows and secrets.
+# Every push, pull request and Monday: lint, then on amd64 and arm64 (native
+# runners) build the image once and run the smoke and capability suites on it.
+# On main (and the Monday rebuild, which takes Ubuntu's fixes), the images that
+# passed are published as one multi-arch image, with a provenance attestation.
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 4 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -14,6 +18,11 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  REGISTRY_IMAGE: ghcr.io/ngsanogo/rstudio-server
+  # Only main publishes; a pull request, even from this repository, never does.
+  PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 
 jobs:
   lint:
@@ -35,25 +44,67 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/lint.sh
 
-  smoke:
-    name: smoke
-    # amd64 only; arm64-specific problems show up in the local run.
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  image:
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write # pushes the tested image, on main only
+    env:
+      IMAGE: rstudio-server:test
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Build and assert
-        run: scripts/smoke-test.sh
+      # The image, a full package library and TinyTeX need more room than the
+      # runner leaves free; its preinstalled SDKs are not used here.
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          docker image prune --all --force > /dev/null
+          df -h /
+
+      # No layer cache: the build takes Ubuntu's latest fixes every time.
+      - name: Build
+        run: docker build --pull --tag "$IMAGE" .
+
+      - name: Smoke test
+        run: BUILD=false scripts/smoke-test.sh
+
+      - name: Capability test
+        run: BUILD=false scripts/capability-test.sh
+
+      - name: Push the tested image
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          ARCH: ${{ matrix.arch }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          tag="$REGISTRY_IMAGE:sha-${SHA::7}-$ARCH"
+          docker tag "$IMAGE" "$tag"
+          docker push "$tag"
 
   # The one check a ruleset can require: it passes only when every job above
   # passed, so a new job never means a new required check name.
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [lint, smoke]
+    needs: [lint, image]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -62,7 +113,7 @@ jobs:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           set -eu
-          echo "lint smoke: $RESULTS"
+          echo "lint image: $RESULTS"
           for result in $RESULTS; do
             if [ "$result" != "success" ]; then
               echo "a job ended $result" >&2
@@ -70,8 +121,100 @@ jobs:
             fi
           done
 
+  # Both tested architectures under one name, then the tags people pull.
+  publish:
+    name: publish
+    needs: [ci-ok]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write # the multi-arch image and its tags
+      id-token: write # signs the provenance attestation
+      attestations: write # stores it
+    outputs:
+      digest: ${{ steps.merge.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Merge architectures and tag
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -eu
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          r_version="$(sed -n 's/^ARG R_VERSION=//p' Dockerfile)"
+          short="sha-${SHA::7}"
+          docker buildx imagetools create \
+            --tag "$REGISTRY_IMAGE:latest" \
+            --tag "$REGISTRY_IMAGE:r$r_version" \
+            --tag "$REGISTRY_IMAGE:r$r_version-$(date -u +%Y%m%d)" \
+            --tag "$REGISTRY_IMAGE:$short" \
+            "$REGISTRY_IMAGE:$short-amd64" "$REGISTRY_IMAGE:$short-arm64"
+          digest="$(docker buildx imagetools inspect "$REGISTRY_IMAGE:$short" --format '{{ json .Manifest }}' | jq -r .digest)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          docker buildx imagetools inspect "$REGISTRY_IMAGE:latest"
+
+      - name: Attest provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.REGISTRY_IMAGE }}
+          subject-digest: ${{ steps.merge.outputs.digest }}
+          push-to-registry: true
+
+  # Mondays: R and RStudio Server are pinned by ARG, which Dependabot cannot
+  # read. When a newer release exists for both architectures, say so in an issue.
+  versions:
+    name: versions
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # opens or updates the reminder
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Compare with the latest releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          if report="$(scripts/update-versions.sh --check)"; then
+            printf '%s\n' "$report"
+            exit 0
+          fi
+          printf '%s\n' "$report"
+          title="R or RStudio Server has a newer release"
+          body="$RUNNER_TEMP/body.md"
+          {
+            echo "Found by the weekly check."
+            echo
+            echo "~~~"
+            printf '%s\n' "$report"
+            echo "~~~"
+            echo
+            echo "Run scripts/update-versions.sh, then open a pull request: CI tests the new versions on both architectures."
+          } > "$body"
+          number="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$body"
+          else
+            gh issue create --title "$title" --body-file "$body"
+          fi
+
   # Minor/patch bumps of the actions merge themselves once ci-ok is green;
-  # never the base image or a major. No branch protection, so the gate is `needs:`.
+  # never the base images or a major. `needs:` waits for ci-ok, which the
+  # ruleset on main also requires.
   automerge:
     needs: [ci-ok]
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'

@@ -1,14 +1,17 @@
 version: 2
 
 # Dependabot reads image references and action pins, and nothing else: the
-# digest on the FROM line and the SHAs in the workflow are watched, while
-# TINYTEX_VERSION is an ARG and stays a deliberate manual bump (see the README).
-# mise.toml (actionlint, shellcheck, zizmor, hadolint, gitleaks) moves by hand.
+# digests on the FROM lines (Ubuntu, uv) and the SHAs in the workflows are
+# watched. R and RStudio Server are ARGs it cannot read: scripts/update-versions.sh
+# moves them, and the weekly `versions` job in ci.yml opens an issue when they
+# fall behind. mise.toml (actionlint, shellcheck, zizmor, hadolint, gitleaks)
+# moves by hand.
 #
 # An update arrives as a pull request, which CI rebuilds the image for and runs
-# the smoke test against, rather than as a workbench that changed under you
-# overnight. Minor and patch bumps of the actions then merge themselves (ci.yml,
-# `automerge`); the base image waits for a human, and so does any major.
+# the smoke and capability suites against, on amd64 and arm64, rather than as an
+# image that changed under you overnight. Minor and patch bumps of the actions
+# then merge themselves (ci.yml, `automerge`); the base images wait for a human,
+# and so does any major.
 #
 # One schedule for both: Monday, 05:00, Europe/Paris, like the other repositories.
 #
