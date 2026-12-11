@@ -6,7 +6,8 @@
 compose.override.yaml
 compose.override.yml
 
-# Sign-in password file created by write-env.sh on hosts without /etc/shadow.
+# Password hash file from before 0.2 (write-env.sh created it on macOS). No
+# longer used, but an old copy may still sit here: never commit it.
 host-shadow
 
 .DS_Store

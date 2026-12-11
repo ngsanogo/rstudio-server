@@ -1,0 +1,8 @@
+# R's site environment, for every R process: RStudio sessions, Rscript, R in
+# the terminal. The entrypoint copies it into R's etc/ at every start and adds
+# TZ. Your ~/.Renviron is read after it and wins.
+
+# Packages you install go to the state volume, one library per R minor version
+# (R expands %v): compiled packages do not survive a minor upgrade, and the
+# volume outlives the image.
+R_LIBS_USER=/var/lib/state/r-library/%v

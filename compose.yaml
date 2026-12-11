@@ -1,73 +1,63 @@
-# Named so `docker compose -p` can bring up an isolated copy (the smoke test does).
+# R and RStudio Server for one person. Settings live in .env (see .env.example);
+# scripts/write-env.sh writes the ones that depend on your machine.
+#
+#   docker compose up -d --wait     start, then open http://localhost:8787
+#   docker compose pull             fetch a newer image, then `up -d` again
+#
+# Named so `docker compose -p` can run an isolated copy (the tests do).
 name: rstudio-server
+
+x-workspace: &workspace ${WORKSPACE:?set WORKSPACE in .env to the folder to open in RStudio (scripts/write-env.sh does it)}
 
 services:
   rstudio:
-    build: .
-    # Overridable so the smoke test builds under its own tag.
-    image: ${IMAGE:-rstudio-server}
+    # The published image, rebuilt weekly. To build your own (EXTRA_APT_PACKAGES,
+    # an edited Dockerfile), set IMAGE to a local tag such as rstudio-server:local
+    # and run `docker compose up -d --build`.
+    image: ${IMAGE:-ghcr.io/ngsanogo/rstudio-server:latest}
+    build:
+      context: .
+      args:
+        EXTRA_APT_PACKAGES: ${EXTRA_APT_PACKAGES:-}
     restart: unless-stopped
-    # No container_name (a second copy could not start) and no `init: true`:
-    # s6-overlay is PID 1 and under tini its shutdown kills R sessions early.
+    # No container_name, so a second copy can start under another project name.
+    # On stop, R sessions are suspended to the state volume and resume on start.
+    stop_grace_period: 30s
 
-    # Loopback only: use a reverse proxy or SSH tunnel. The sign-in is the host
-    # account's, and the session behind it can sudo with that same password.
+    # Loopback by default: only this machine reaches the IDE. To open it to your
+    # network, set BIND_ADDRESS=0.0.0.0 *and* a PASSWORD; or keep loopback and
+    # go through an SSH tunnel, Tailscale or a reverse proxy.
     ports:
-      - "127.0.0.1:${PORT:-8787}:8787"
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8787}:8787"
 
+    # Names no shell exports (not USER, USERNAME or LANG): Compose lets the
+    # shell's environment win over .env.
     environment:
+      # The session account. PUID/PGID: who owns the files you create in the
+      # workspace (on Linux, `id -u` and `id -g`).
+      ACCOUNT: ${ACCOUNT:-rstudio}
+      PUID: ${PUID:-1000}
+      PGID: ${PGID:-1000}
+      WORKSPACE: *workspace
+      # Empty: no sign-in page, and no sudo inside the IDE. Set: RStudio asks
+      # for it, and sudo accepts it.
+      PASSWORD: ${PASSWORD:-}
       TZ: ${TZ:-Etc/UTC}
-      # The image's 02_userconf turns its rstudio account into this one at every
-      # start. HOST_UID / HOST_GID, not UID / GID: the shell's UID is readonly.
-      HOST_USER: ${HOST_USER:?run scripts/write-env.sh (-f to refresh an existing .env)}
-      HOST_UID: ${HOST_UID:?run scripts/write-env.sh (-f to refresh an existing .env)}
-      HOST_GID: ${HOST_GID:?run scripts/write-env.sh (-f to refresh an existing .env)}
-      HOME_DIR: ${HOME_DIR:?run scripts/write-env.sh (-f to refresh an existing .env)}
+      LOCALE: ${LOCALE:-en_US.UTF-8}
 
-    # RStudio needs a few seconds before it listens; `up --wait` blocks on this.
-    # The sign-in redirect is a 302, which curl -f counts as an answer.
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8787/"]
-      interval: 30s
-      timeout: 5s
-      start_period: 20s
-      retries: 3
-
-    # Long syntax: `bind` outright, so a source that does not start with . or /
-    # is not guessed to be a named volume.
     volumes:
-      # The session's home, at the same path as on the host. No default on
-      # purpose: guessing a tree to mount is how a workbench comes up healthy,
-      # empty and pointed somewhere you did not mean.
+      # Your folder, mounted at the same path as on the host; RStudio starts in
+      # it. The only host path the container sees. No default on purpose:
+      # guessing a folder is how an IDE comes up pointed at the wrong one.
       - type: bind
-        source: ${HOME_DIR:?run scripts/write-env.sh (-f to refresh an existing .env)}
-        target: ${HOME_DIR:?run scripts/write-env.sh (-f to refresh an existing .env)}
-
-      # Password hashes for sign-in, read by 02_userconf at every start. Keep
-      # read-only and outside the home. Default /etc/shadow; on hosts without
-      # it, write-env.sh creates host-shadow and sets HOST_SHADOW.
-      - type: bind
-        source: ${HOST_SHADOW:-/etc/shadow}
-        target: /run/host/shadow
-        read_only: true
-
-      # Workbench state stays in Docker, not on the host tree. The image creates
-      # and chowns the mount points at startup (volumes arrive root-owned).
+        source: *workspace
+        target: *workspace
+      # Everything else the session writes: the account's home (dotfiles,
+      # RStudio state and preferences, caches, tools installed for you) and the
+      # installed packages. Survives `down`; `down -v` resets it.
       - type: volume
-        source: r-library
-        target: /var/lib/workbench/r-library
-      - type: volume
-        source: rstudio-state
-        target: /var/lib/workbench/rstudio-state
-      - type: volume
-        source: rstudio-config
-        target: /var/lib/workbench/rstudio-config
-      - type: volume
-        source: r-cache
-        target: /var/lib/workbench/cache
+        source: state
+        target: /var/lib/state
 
 volumes:
-  r-library:
-  rstudio-state:
-  rstudio-config:
-  r-cache:
+  state:

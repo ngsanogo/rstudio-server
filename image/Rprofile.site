@@ -1,0 +1,25 @@
+# Site profile: read by every R process in the image (RStudio sessions, the
+# console in the terminal, Rscript). Your own ~/.Rprofile runs after it and
+# can override any of this.
+local({
+  # Posit Public Package Manager serves prebuilt Linux binaries of CRAN and
+  # Bioconductor for this Ubuntu release, on amd64 and arm64, so installs do
+  # not compile. "latest" follows CRAN; pin a project's versions with renv.
+  # The Dockerfile writes the release codename in place of @CODENAME@.
+  p3m <- "https://p3m.dev"
+  linux <- "__linux__/@CODENAME@/latest"
+  options(
+    repos = c(CRAN = sprintf("%s/cran/%s", p3m, linux)),
+    BioC_mirror = sprintf("%s/bioconductor/%s", p3m, linux),
+    BIOCONDUCTOR_CONFIG_FILE = sprintf("%s/bioconductor/%s/config.yaml", p3m, linux),
+    # The package manager only sends a binary to a client that names its R
+    # version and platform in the user agent.
+    HTTPUserAgent = sprintf(
+      "R/%s R (%s)", getRversion(),
+      paste(getRversion(), R.version[["platform"]], R.version[["arch"]], R.version[["os"]])
+    ),
+    download.file.method = "libcurl",
+    # Packages that do build from source use every core.
+    Ncpus = max(1L, parallel::detectCores(), na.rm = TRUE)
+  )
+})

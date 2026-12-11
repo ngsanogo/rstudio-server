@@ -1,118 +1,96 @@
 #!/usr/bin/env bash
-# Writes .env: who you are on this machine and where your home is.
-# On hosts without /etc/shadow (macOS), also creates host-shadow for sign-in.
+# Writes .env for this machine: your account name and ids, your time zone, and
+# the folder to open in RStudio.
 #
-#   scripts/write-env.sh        # refuses to clobber an existing .env
-#   scripts/write-env.sh -f     # overwrite it, keeping your own overrides
+#   scripts/write-env.sh              # WORKSPACE = your home
+#   scripts/write-env.sh ~/projects   # WORKSPACE = that folder
+#   scripts/write-env.sh -f [folder]  # rewrite an existing .env, keeping your
+#                                     # other settings (PASSWORD, PORT, ...)
 #
-# HOST_UID / HOST_GID, not UID / GID: the shell's UID is readonly and an exported
-# one would silently win over .env. WRITE_ENV_TARGET overrides the destination
-# (scripts/lint.sh uses it so it never touches your real .env).
+# -f also migrates an .env from before 0.2 (HOME_DIR, HOST_USER, HOST_UID,
+# HOST_GID, HOST_SHADOW, DISABLE_AUTH, DATA_DIR, and an IMAGE pointing at the
+# old locally built rstudio-workbench). WRITE_ENV_TARGET overrides the
+# destination (scripts/lint.sh uses it so it never touches your .env).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 target="${WRITE_ENV_TARGET:-.env}"
-force=false
-case "${1-}" in
+force=false folder=""
+usage() {
+	printf 'usage: %s [-f] [folder]\n' "$0" >&2
+	exit 2
+}
+while [ $# -gt 0 ]; do
+	case "$1" in
 	-f | --force) force=true ;;
-	"") ;;
-	*) printf 'usage: %s [-f]\n' "$0" >&2; exit 2 ;;
-esac
+	-h | --help) usage ;;
+	-*) usage ;;
+	*) [ -z "$folder" ] || usage; folder="$1" ;;
+	esac
+	shift
+done
 
 if [ -e "$target" ] && [ "$force" = false ]; then
-	printf '%s already exists. Pass -f to overwrite it.\n' "$target" >&2
+	printf '%s already exists. Pass -f to rewrite it (your other settings are kept).\n' "$target" >&2
 	exit 1
 fi
 
-# /etc/localtime links into the zoneinfo tree on macOS and Linux; UTC otherwise.
-link="$(readlink /etc/localtime 2>/dev/null || true)"
-case "$link" in
-	*/zoneinfo/*) timezone="${link#*/zoneinfo/}" ;;
-	*) timezone=Etc/UTC ;;
+# Keys this script owns, and keys of the old layout it replaces.
+managed='ACCOUNT|PUID|PGID|TZ|WORKSPACE'
+retired='HOME_DIR|HOST_USER|HOST_UID|HOST_GID|HOST_SHADOW|DISABLE_AUTH|DATA_DIR|IMAGE=rstudio-workbench(:[^[:space:]]*)?'
+value_of() { sed -n "s/^$1=//p" "$target" 2> /dev/null | tail -n 1 | sed "s/^'\(.*\)'\$/\1/"; }
+
+# The folder: the argument, else the one already set (or an old HOME_DIR), else $HOME.
+if [ -z "$folder" ] && [ -e "$target" ]; then
+	folder="$(value_of WORKSPACE)"
+	[ -n "$folder" ] || folder="$(value_of HOME_DIR)"
+fi
+folder="${folder:-${HOME:?is unset: pass the folder to open as an argument}}"
+[ -d "$folder" ] || { printf '%s is not a directory\n' "$folder" >&2; exit 1; }
+folder="$(cd "$folder" && pwd -P)"
+case "$folder" in
+*"'"*) printf '%s contains a single quote: set WORKSPACE in %s by hand\n' "$folder" "$target" >&2; exit 1 ;;
 esac
 
-# On -f keep what the user set (HOME_DIR, PORT, HOST_SHADOW, ...); refresh the rest.
-preserve=""
+# Your login name if RStudio accepts it as an account name, else the default.
+account="$(id -un)"
+if ! [[ $account =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+	printf 'note: "%s" is not a valid account name in the container; using "rstudio"\n' "$account" >&2
+	account=rstudio
+fi
+
+# /etc/localtime links into the zoneinfo tree on macOS and Linux; UTC otherwise.
+link="$(readlink /etc/localtime 2> /dev/null || true)"
+case "$link" in
+*/zoneinfo/*) timezone="${link#*/zoneinfo/}" ;;
+*) timezone=Etc/UTC ;;
+esac
+
+kept=""
 if [ -e "$target" ]; then
-	preserve="$(grep -E -v '^(#|$|HOST_USER=|HOST_UID=|HOST_GID=|TZ=)' "$target" || true)"
+	kept="$(grep -E -v "^(#|\$|($managed|$retired)(=|\$))" "$target" || true)"
+	if grep -qE "^($retired)(=|\$)" "$target"; then
+		printf 'migrated %s from the old layout (HOME_DIR, HOST_*, DISABLE_AUTH, DATA_DIR and the old local image are gone)\n' "$target" >&2
+		if grep -q '^HOST_SHADOW=' "$target"; then
+			printf 'note: the host-shadow file is no longer used; set PASSWORD in %s if you want a sign-in, then delete host-shadow\n' "$target" >&2
+		fi
+	fi
 fi
 
-# Single-quoted so compose reads `$` and ` #` in the path literally.
-home_dir_line=""
-if ! printf '%s\n' "$preserve" | grep -q '^HOME_DIR='; then
-	home="${HOME:?is unset, so the home to mount cannot be resolved -- set HOME_DIR in $target by hand}"
-	case "$home" in
-	*"'"*) printf '%s contains a single quote -- set HOME_DIR in %s by hand\n' "$home" "$target" >&2; exit 1 ;;
-	esac
-	home_dir_line="HOME_DIR='$home'"
-fi
-
-# Assemble beside the target and rename, so a failure leaves the old .env intact.
+# Assemble beside the target and rename, so a failure leaves the old file intact.
 tmp="$(mktemp "$target.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
 chmod 0600 "$tmp"
 {
-	printf '# Written by scripts/write-env.sh. See .env.example for the rest.\n'
-	printf 'HOST_USER=%s\nHOST_UID=%s\nHOST_GID=%s\nTZ=%s\n' "$(id -un)" "$(id -u)" "$(id -g)" "$timezone"
-	[ -z "$home_dir_line" ] || printf '%s\n' "$home_dir_line"
-	[ -z "$preserve" ] || printf '%s\n' "$preserve"
+	printf '# Written by scripts/write-env.sh. Every setting: .env.example.\n'
+	# Single quotes: Compose reads `$` and ` #` in the path literally.
+	printf "WORKSPACE='%s'\n" "$folder"
+	printf 'ACCOUNT=%s\nPUID=%s\nPGID=%s\nTZ=%s\n' "$account" "$(id -u)" "$(id -g)" "$timezone"
+	[ -z "$kept" ] || printf '%s\n' "$kept"
 } > "$tmp"
 mv "$tmp" "$target"
 trap - EXIT
 
-# Hosts without /etc/shadow need a local password file for RStudio sign-in.
-# Skip when writing a non-default target (lint) or when stdin is not a TTY.
-ensure_host_shadow() {
-	local image shadow_path hash pw env_tmp
-	if [ -e /etc/shadow ]; then
-		return 0
-	fi
-	if [ "$target" != .env ]; then
-		return 0
-	fi
-	if [ ! -t 0 ]; then
-		printf 'no /etc/shadow and no TTY: set HOST_SHADOW in %s before starting\n' "$target" >&2
-		return 0
-	fi
-	if grep -q '^HOST_SHADOW=' "$target" && [ "$force" = false ]; then
-		return 0
-	fi
-
-	shadow_path="$PWD/host-shadow"
-	image="$(grep -E '^IMAGE=' "$target" 2>/dev/null | head -1 | cut -d= -f2- || true)"
-	image="${image:-rstudio-server}"
-
-	if ! docker image inspect "$image" >/dev/null 2>&1; then
-		printf 'building image %s (needed to hash the sign-in password)\n' "$image" >&2
-		IMAGE="$image" docker compose build
-	fi
-
-	printf 'Password for RStudio sign-in: ' >&2
-	stty -echo
-	IFS= read -r pw
-	stty echo
-	printf '\n' >&2
-	if [ -z "$pw" ]; then
-		printf 'empty password refused\n' >&2
-		exit 1
-	fi
-	hash="$(printf '%s' "$pw" | docker run --rm -i --entrypoint openssl "$image" passwd -6 -stdin)"
-	unset pw
-
-	(umask 077; printf '%s:%s:\n' "$(id -un)" "$hash" > "$shadow_path")
-
-	# Drop any prior HOST_SHADOW line, then append the absolute path.
-	env_tmp="$(mktemp "$target.XXXXXX")"
-	grep -v '^HOST_SHADOW=' "$target" > "$env_tmp" || true
-	printf 'HOST_SHADOW=%s\n' "$shadow_path" >> "$env_tmp"
-	chmod 0600 "$env_tmp"
-	mv "$env_tmp" "$target"
-
-	printf 'wrote %s and set HOST_SHADOW\n' "$shadow_path"
-}
-
-ensure_host_shadow
-
 printf 'wrote %s:\n' "$target"
-sed 's/^/  /' "$target"
-printf '\nNext: docker compose up -d --wait\nThen open http://localhost:8787\n'
+sed -E 's/^(PASSWORD=).+/\1(hidden)/; s/^/  /' "$target"
+printf '\nNext: docker compose up -d --wait\nThen open http://localhost:%s\n' "$(value_of PORT | grep . || echo 8787)"

@@ -1,3 +1,4 @@
-# s6-overlay and 02_userconf must start as root to remap the session account;
-# RStudio then runs as HOST_USER. A Dockerfile USER would break startup.
+# The container starts as root on purpose: the entrypoint creates the session
+# account from PUID/PGID and hands it the state volume, then RStudio Server runs
+# every R session as that account. A Dockerfile USER would make that impossible.
 AVD-DS-0002
