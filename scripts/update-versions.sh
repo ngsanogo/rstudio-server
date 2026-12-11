@@ -16,7 +16,9 @@ case "${1-}" in
 esac
 
 arg() { sed -n "s/^ARG $1=//p" Dockerfile; }
-exists() { curl -fsSIL -o /dev/null "$1"; }
+# Every request, and every redirect it follows, over HTTPS only.
+https() { curl --proto '=https' --proto-redir '=https' --tlsv1.2 "$@"; }
+exists() { https -fsSIL -o /dev/null "$1"; }
 
 r_url() { printf 'https://cdn.posit.co/r/ubuntu-2604/pkgs/r-%s_1_%s.deb' "$1" "$2"; }
 rstudio_url() {
@@ -29,7 +31,7 @@ rstudio_url() {
 # The newest R release Posit has built for this Ubuntu, on both architectures.
 latest_r() {
 	local version
-	for version in $(curl -fsSL https://cdn.posit.co/r/versions.json | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' | tr -d '"'); do
+	for version in $(https -fsSL https://cdn.posit.co/r/versions.json | grep -oE '"[0-9]+\.[0-9]+\.[0-9]+"' | tr -d '"'); do
 		if exists "$(r_url "$version" amd64)" && exists "$(r_url "$version" arm64)"; then
 			printf '%s\n' "$version"
 			return
@@ -41,7 +43,7 @@ latest_r() {
 # The current stable RStudio Server, if its arm64 build is published too.
 latest_rstudio() {
 	local url version
-	url="$(curl -fsSI -o /dev/null -w '%{redirect_url}' \
+	url="$(https -fsSI -o /dev/null -w '%{redirect_url}' \
 		https://rstudio.org/download/latest/stable/server/jammy/rstudio-server-latest-amd64.deb)"
 	version="$(printf '%s\n' "$url" | sed -n 's/.*rstudio-server-\(.*\)-amd64\.deb$/\1/p')"
 	[ -n "$version" ] || return 1
@@ -49,7 +51,7 @@ latest_rstudio() {
 	printf '%s\n' "$version"
 }
 
-sha256_of() { curl -fsSL "$1" | { sha256sum 2> /dev/null || shasum -a 256; } | cut -d' ' -f1; }
+sha256_of() { https -fsSL "$1" | { sha256sum 2> /dev/null || shasum -a 256; } | cut -d' ' -f1; }
 
 set_arg() {
 	local tmp

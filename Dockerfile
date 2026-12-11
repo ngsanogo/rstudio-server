@@ -96,8 +96,8 @@ case "$TARGETARCH" in
   arm64) r_sha="$R_SHA256_ARM64" rs_sha="$RSTUDIO_SHA256_ARM64" rs_host=https://s3.amazonaws.com/rstudio-ide-build ;;
   *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;;
 esac
-curl -fsSLo /tmp/r.deb "https://cdn.posit.co/r/ubuntu-2604/pkgs/r-${R_VERSION}_1_${TARGETARCH}.deb"
-curl -fsSLo /tmp/rstudio.deb "$rs_host/server/jammy/$TARGETARCH/rstudio-server-${RSTUDIO_VERSION}-${TARGETARCH}.deb"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLo /tmp/r.deb "https://cdn.posit.co/r/ubuntu-2604/pkgs/r-${R_VERSION}_1_${TARGETARCH}.deb"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLo /tmp/rstudio.deb "$rs_host/server/jammy/$TARGETARCH/rstudio-server-${RSTUDIO_VERSION}-${TARGETARCH}.deb"
 printf '%s  %s\n' "$r_sha" /tmp/r.deb "$rs_sha" /tmp/rstudio.deb | sha256sum --check --strict
 apt-get update
 apt-get install -y --no-install-recommends /tmp/r.deb /tmp/rstudio.deb
