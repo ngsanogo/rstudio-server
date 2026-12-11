@@ -39,12 +39,12 @@ check() {
 }
 
 finish() {
-	[ "$failures" -eq 0 ] || { printf '\n%s check(s) failed\n' "$failures"; exit 1; }
+	[[ "$failures" -eq 0 ]] || { printf '\n%s check(s) failed\n' "$failures"; exit 1; }
 	printf '\nall checks passed\n'
 }
 
 build_image() {
-	if [ "$BUILD" = false ]; then
+	if [[ "$BUILD" = false ]]; then
 		docker image inspect "$IMAGE" > /dev/null
 	else
 		docker build --tag "$IMAGE" .
@@ -66,7 +66,7 @@ new_project() {
 		printf "WORKSPACE='%s'\n" "$workspace"
 		printf 'ACCOUNT=%s\nPUID=%s\nPGID=%s\n' "$ACCOUNT" "$(id -u)" "$(id -g)"
 		printf 'PORT=%s\nIMAGE=%s\n' "$port" "$IMAGE"
-		[ $# -eq 0 ] || printf '%s\n' "$@"
+		[[ $# -eq 0 ]] || printf '%s\n' "$@"
 	} > "$env_file"
 	test_projects+=("$project")
 	compose up --detach --wait --wait-timeout 180
@@ -99,7 +99,7 @@ open_session() {
 			--data '{"method":"client_init","params":["'"$base_url"'/"],"clientId":"33e600bb-c1b1-46bf-b562-ab5cba070b0e","clientVersion":""}' \
 			"$base_url/rpc/client_init" || true)"
 		case "$reply" in *'"result"'*) return 0 ;; esac
-		[ "$attempt" -lt 30 ] && sleep 2
+		[[ "$attempt" -lt 30 ]] && sleep 2
 	done
 	printf 'client_init never answered; last reply: %s\n' "${reply:0:300}"
 	return 1

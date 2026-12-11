@@ -41,29 +41,29 @@ unset PASSWORD
 
 [[ $username =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] ||
 	fail "ACCOUNT=$username: use lowercase letters, digits, - and _ (32 at most, not starting with a digit or -)"
-[[ $puid =~ ^[0-9]+$ ]] && [ "$puid" -gt 0 ] ||
+[[ $puid =~ ^[0-9]+$ ]] && [[ "$puid" -gt 0 ]] ||
 	fail "PUID=$puid: give a numeric user id other than 0 (on the host: id -u)"
-[[ $pgid =~ ^[0-9]+$ ]] && [ "$pgid" -gt 0 ] ||
+[[ $pgid =~ ^[0-9]+$ ]] && [[ "$pgid" -gt 0 ]] ||
 	fail "PGID=$pgid: give a numeric group id other than 0 (on the host: id -g)"
-[ -z "$workspace" ] || [[ $workspace == /* ]] || fail "WORKSPACE=$workspace must be an absolute path"
+[[ -z "$workspace" ]] || [[ $workspace == /* ]] || fail "WORKSPACE=$workspace must be an absolute path"
 case "$workspace" in "$state" | "$state"/*) fail "WORKSPACE cannot be inside $state" ;; esac
 [[ $password != *$'\n'* ]] || fail "PASSWORD must fit on one line"
-[[ $tz =~ ^[A-Za-z0-9_+/-]+$ ]] && [ -f "/usr/share/zoneinfo/$tz" ] ||
+[[ $tz =~ ^[A-Za-z0-9_+/-]+$ ]] && [[ -f "/usr/share/zoneinfo/$tz" ]] ||
 	fail "TZ=$tz is not a known time zone (for example Europe/Paris)"
 [[ $lang =~ ^[A-Za-z0-9_.@-]+$ ]] || fail "LOCALE=$lang is not a locale name (for example fr_FR.UTF-8)"
 
 # --- The session account -----------------------------------------------------------
 
 account="$(getent passwd "$username" || true)"
-if [ -n "$account" ]; then
+if [[ -n "$account" ]]; then
 	# Started before (docker restart keeps /etc/passwd): it must be the account
 	# this script made, not one of the image's own (root, rstudio-server, ...).
 	IFS=: read -r _ _ uid _ _ account_home _ <<< "$account"
-	[ "$uid" = "$puid" ] && [ "$account_home" = "$home" ] ||
+	[[ "$uid" = "$puid" ]] && [[ "$account_home" = "$home" ]] ||
 		fail "ACCOUNT=$username is an account the image already has; choose another name"
 else
 	owner="$(getent passwd "$puid" | cut -d: -f1 || true)"
-	[ -z "$owner" ] || fail "PUID=$puid already belongs to the image's account $owner"
+	[[ -z "$owner" ]] || fail "PUID=$puid already belongs to the image's account $owner"
 	# The host's group id may already exist here (macOS staff is 20, dialout in
 	# Ubuntu): share it rather than renumber anything.
 	if ! getent group "$pgid" > /dev/null; then
@@ -80,7 +80,7 @@ fi
 # PASSWORD set: the sign-in page asks for it, and sudo accepts it.
 # PASSWORD empty: no sign-in page, and no password that sudo could accept;
 # root stays reachable from the host with `docker compose exec -u root`.
-if [ -n "$password" ]; then
+if [[ -n "$password" ]]; then
 	printf '%s:%s\n' "$username" "$password" | chpasswd
 	usermod -a -G sudo "$username"
 	auth=password
@@ -97,7 +97,7 @@ ln -snf "/usr/share/zoneinfo/$tz" /etc/localtime
 printf '%s\n' "$tz" > /etc/timezone
 
 # en_US.UTF-8 is built into the image; any other locale is generated on first use.
-if [ -n "$(LC_ALL="$lang" locale 2>&1 > /dev/null)" ]; then
+if [[ -n "$(LC_ALL="$lang" locale 2>&1 > /dev/null)" ]]; then
 	if ! locale-gen "$lang" > /dev/null 2>&1; then
 		log "LOCALE=$lang is not a locale this system knows; using en_US.UTF-8"
 		lang=en_US.UTF-8
@@ -110,21 +110,21 @@ printf 'LANG=%s\n' "$lang" > /etc/default/locale
 # A new volume arrives empty and owned by root; one used under another PUID
 # holds that id's files. Either way, hand the whole volume (and nothing else)
 # to the account. -h: change a link itself, never what it points to.
-if [ "$(stat -c %u:%g "$state")" != "$puid:$pgid" ]; then
+if [[ "$(stat -c %u:%g "$state")" != "$puid:$pgid" ]]; then
 	chown -hR "$puid:$pgid" "$state"
 fi
 for dir in "$home" "$state/r-library" "$state/r-library/${R_VERSION%.*}"; do
 	install -d -o "$puid" -g "$pgid" "$dir"
 done
 
-if [ -n "$workspace" ]; then
-	if [ ! -d "$workspace" ]; then
+if [[ -n "$workspace" ]]; then
+	if [[ ! -d "$workspace" ]]; then
 		# Nothing mounted there: a folder that lives only as long as the container.
 		log "WORKSPACE=$workspace is not mounted; creating it inside the container (lost when it is removed)"
 		install -d -o "$puid" -g "$pgid" -m 0755 "$workspace"
 	fi
 	# ~/workspace leads to it from RStudio's Home. A real file of that name is yours.
-	if [ -L "$home/workspace" ] || [ ! -e "$home/workspace" ]; then
+	if [[ -L "$home/workspace" ]] || [[ ! -e "$home/workspace" ]]; then
 		ln -snf "$workspace" "$home/workspace"
 		chown -h "$puid:$pgid" "$home/workspace"
 	fi
@@ -140,13 +140,13 @@ fi
 	# Only the session account may sign in, whatever its id (macOS starts at 501).
 	printf 'auth-minimum-user-id=%s\n' "$puid"
 	printf 'auth-required-user-group=rstudio-users\n'
-	[ "$auth" = password ] || printf 'auth-none=1\n'
+	[[ "$auth" = password ]] || printf 'auth-none=1\n'
 } > /etc/rstudio/rserver.conf
 
 # New sessions, new projects and the terminal start in the workspace.
 {
 	printf '# Written by the entrypoint at every start: edits here do not last.\n'
-	if [ -n "$workspace" ]; then
+	if [[ -n "$workspace" ]]; then
 		printf 'session-default-working-dir=%s\n' "$workspace"
 		printf 'session-default-new-project-dir=%s\n' "$workspace"
 	fi

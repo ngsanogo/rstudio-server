@@ -46,7 +46,7 @@ latest_rstudio() {
 	url="$(https -fsSI -o /dev/null -w '%{redirect_url}' \
 		https://rstudio.org/download/latest/stable/server/jammy/rstudio-server-latest-amd64.deb)"
 	version="$(printf '%s\n' "$url" | sed -n 's/.*rstudio-server-\(.*\)-amd64\.deb$/\1/p')"
-	[ -n "$version" ] || return 1
+	[[ -n "$version" ]] || return 1
 	exists "$(rstudio_url "$version" arm64)" || { printf 'RStudio %s has no arm64 build yet\n' "$version" >&2; return 1; }
 	printf '%s\n' "$version"
 }
@@ -67,7 +67,7 @@ rstudio_new="$(latest_rstudio)" || rstudio_new="$rstudio_now"
 
 outdated=0
 report() {
-	if [ "$2" = "$3" ]; then
+	if [[ "$2" = "$3" ]]; then
 		printf '%-15s %s (latest)\n' "$1" "$2"
 	else
 		printf '%-15s %s -> %s\n' "$1" "$2" "$3"
@@ -77,18 +77,18 @@ report() {
 report R "$r_now" "$r_new"
 report "RStudio Server" "$rstudio_now" "$rstudio_new"
 
-if [ "$check_only" = true ]; then
+if [[ "$check_only" = true ]]; then
 	exit "$outdated"
 fi
 
-if [ "$r_new" != "$r_now" ]; then
+if [[ "$r_new" != "$r_now" ]]; then
 	set_arg R_VERSION "$r_new"
 	set_arg R_SHA256_AMD64 "$(sha256_of "$(r_url "$r_new" amd64)")"
 	set_arg R_SHA256_ARM64 "$(sha256_of "$(r_url "$r_new" arm64)")"
 fi
-if [ "$rstudio_new" != "$rstudio_now" ]; then
+if [[ "$rstudio_new" != "$rstudio_now" ]]; then
 	set_arg RSTUDIO_VERSION "$rstudio_new"
 	set_arg RSTUDIO_SHA256_AMD64 "$(sha256_of "$(rstudio_url "$rstudio_new" amd64)")"
 	set_arg RSTUDIO_SHA256_ARM64 "$(sha256_of "$(rstudio_url "$rstudio_new" arm64)")"
 fi
-[ "$outdated" -eq 0 ] || printf '\nDockerfile updated: rebuild and run the tests.\n'
+[[ "$outdated" -eq 0 ]] || printf '\nDockerfile updated: rebuild and run the tests.\n'

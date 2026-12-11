@@ -35,7 +35,7 @@ shellcheck_scripts() {
 
 actionlint_workflows() {
 	if have actionlint; then actionlint
-	elif [ "${CI:-}" = true ]; then
+	elif [[ "${CI:-}" = true ]]; then
 		printf 'actionlint required in CI (mise install)\n' >&2
 		return 1
 	else
@@ -46,14 +46,14 @@ actionlint_workflows() {
 
 zizmor_workflows() {
 	if ! have zizmor; then
-		if [ "${CI:-}" = true ]; then
+		if [[ "${CI:-}" = true ]]; then
 			printf 'zizmor required in CI (mise install)\n' >&2
 			return 1
 		fi
 		printf 'skip (install zizmor or run mise install)\n'
 		return 0
 	fi
-	if [ -n "${GH_TOKEN:-}" ]; then
+	if [[ -n "${GH_TOKEN:-}" ]]; then
 		zizmor --no-progress .github/workflows
 	else
 		env -u GH_TOKEN zizmor --no-progress --offline .github/workflows
@@ -62,7 +62,7 @@ zizmor_workflows() {
 
 gitleaks_history() {
 	if have gitleaks; then gitleaks git --no-banner --redact --log-level=warn .
-	elif [ "${CI:-}" = true ]; then
+	elif [[ "${CI:-}" = true ]]; then
 		printf 'gitleaks required in CI (mise install)\n' >&2
 		return 1
 	else
@@ -98,7 +98,7 @@ compose_exposes_only_the_workspace_on_loopback() {
 	printf '%s' "$json" | grep -qF "\"type\":\"bind\",\"source\":\"$folder\",\"target\":\"$folder\"" ||
 		{ printf 'workspace %s not mounted at its own path\n' "$folder" >&2; return 1; }
 	binds="$(printf '%s' "$json" | grep -o '"type":"bind"' | wc -l | tr -d ' ')"
-	[ "$binds" = 1 ] || { printf 'expected 1 bind mount, got %s\n' "$binds" >&2; return 1; }
+	[[ "$binds" = 1 ]] || { printf 'expected 1 bind mount, got %s\n' "$binds" >&2; return 1; }
 	printf '%s' "$json" | grep -qF '"host_ip":"127.0.0.1"' ||
 		{ printf 'port not bound to 127.0.0.1 by default\n' >&2; return 1; }
 }
@@ -149,7 +149,7 @@ no_retired_settings() {
 	found="$(git ls-files --cached --others --exclude-standard |
 		grep -vxE 'CHANGELOG.md|scripts/write-env.sh|scripts/lint.sh' |
 		xargs grep -nwE 'HOME_DIR|HOST_USER|HOST_UID|HOST_GID|HOST_SHADOW|DISABLE_AUTH' 2> /dev/null || true)"
-	[ -z "$found" ] || { printf '%s\n' "$found" >&2; return 1; }
+	[[ -z "$found" ]] || { printf '%s\n' "$found" >&2; return 1; }
 }
 
 WRITE_ENV_TARGET="$env_file" scripts/write-env.sh > /dev/null 2>&1
@@ -167,5 +167,5 @@ check ".env.example documents every compose variable" env_example_documents_comp
 check "the image never re-owns the workspace" image_never_reowns_the_workspace
 check "no setting of the old layout outside the changelog and migration" no_retired_settings
 
-[ "$failures" -eq 0 ] || { printf '\n%s check(s) failed\n' "$failures"; exit 1; }
+[[ "$failures" -eq 0 ]] || { printf '\n%s check(s) failed\n' "$failures"; exit 1; }
 printf '\nall lint checks passed\n'

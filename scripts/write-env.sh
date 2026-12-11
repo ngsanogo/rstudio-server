@@ -20,17 +20,17 @@ usage() {
 	printf 'usage: %s [-f] [folder]\n' "$0" >&2
 	exit 2
 }
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
 	case "$1" in
 	-f | --force) force=true ;;
 	-h | --help) usage ;;
 	-*) usage ;;
-	*) [ -z "$folder" ] || usage; folder="$1" ;;
+	*) [[ -z "$folder" ]] || usage; folder="$1" ;;
 	esac
 	shift
 done
 
-if [ -e "$target" ] && [ "$force" = false ]; then
+if [[ -e "$target" ]] && [[ "$force" = false ]]; then
 	printf '%s already exists. Pass -f to rewrite it (your other settings are kept).\n' "$target" >&2
 	exit 1
 fi
@@ -41,12 +41,12 @@ retired='HOME_DIR|HOST_USER|HOST_UID|HOST_GID|HOST_SHADOW|DISABLE_AUTH|DATA_DIR|
 value_of() { sed -n "s/^$1=//p" "$target" 2> /dev/null | tail -n 1 | sed "s/^'\(.*\)'\$/\1/"; }
 
 # The folder: the argument, else the one already set (or an old HOME_DIR), else $HOME.
-if [ -z "$folder" ] && [ -e "$target" ]; then
+if [[ -z "$folder" ]] && [[ -e "$target" ]]; then
 	folder="$(value_of WORKSPACE)"
-	[ -n "$folder" ] || folder="$(value_of HOME_DIR)"
+	[[ -n "$folder" ]] || folder="$(value_of HOME_DIR)"
 fi
 folder="${folder:-${HOME:?is unset: pass the folder to open as an argument}}"
-[ -d "$folder" ] || { printf '%s is not a directory\n' "$folder" >&2; exit 1; }
+[[ -d "$folder" ]] || { printf '%s is not a directory\n' "$folder" >&2; exit 1; }
 folder="$(cd "$folder" && pwd -P)"
 case "$folder" in
 *"'"*) printf '%s contains a single quote: set WORKSPACE in %s by hand\n' "$folder" "$target" >&2; exit 1 ;;
@@ -67,7 +67,7 @@ case "$link" in
 esac
 
 kept=""
-if [ -e "$target" ]; then
+if [[ -e "$target" ]]; then
 	kept="$(grep -E -v "^(#|\$|($managed|$retired)(=|\$))" "$target" || true)"
 	if grep -qE "^($retired)(=|\$)" "$target"; then
 		printf 'migrated %s from the old layout (HOME_DIR, HOST_*, DISABLE_AUTH, DATA_DIR and the old local image are gone)\n' "$target" >&2
@@ -86,7 +86,7 @@ chmod 0600 "$tmp"
 	# Single quotes: Compose reads `$` and ` #` in the path literally.
 	printf "WORKSPACE='%s'\n" "$folder"
 	printf 'ACCOUNT=%s\nPUID=%s\nPGID=%s\nTZ=%s\n' "$account" "$(id -u)" "$(id -g)" "$timezone"
-	[ -z "$kept" ] || printf '%s\n' "$kept"
+	[[ -z "$kept" ]] || printf '%s\n' "$kept"
 } > "$tmp"
 mv "$tmp" "$target"
 trap - EXIT

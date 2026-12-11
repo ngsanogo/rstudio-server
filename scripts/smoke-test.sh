@@ -18,13 +18,13 @@ refuses() {
 	shift
 	id="$(docker run --detach "$@" "$IMAGE")"
 	for _ in $(seq 1 30); do
-		[ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ] || break
+		[[ "$(docker inspect -f '{{.State.Running}}' "$id")" = true ]] || break
 		sleep 1
 	done
 	running="$(docker inspect -f '{{.State.Running}}' "$id")"
 	out="$(docker logs "$id" 2>&1)"
 	docker rm -f "$id" > /dev/null
-	[ "$running" = false ] || { printf 'still running after 30s:\n%s\n' "$out"; return 1; }
+	[[ "$running" = false ]] || { printf 'still running after 30s:\n%s\n' "$out"; return 1; }
 	printf '%s\n' "$out" | grep -q -- "$expected" || { printf 'no "%s" in:\n%s\n' "$expected" "$out"; return 1; }
 }
 refuses_image_accounts() { refuses 'ACCOUNT=root is an account the image already has' -e ACCOUNT=root; }
@@ -38,7 +38,7 @@ account_is_the_configured_one() {
 	local seen
 	# shellcheck disable=SC2016 # expanded in the container
 	seen="$(as_account bash -c 'printf "%s %s %s %s %s" "$(id -un)" "$(id -u)" "$(id -g)" "$HOME" "$(readlink ~/workspace)"')"
-	[ "$seen" = "$ACCOUNT $(id -u) $(id -g) /var/lib/state/home $workspace" ] || { printf 'got "%s"\n' "$seen"; return 1; }
+	[[ "$seen" = "$ACCOUNT $(id -u) $(id -g) /var/lib/state/home $workspace" ]] || { printf 'got "%s"\n' "$seen"; return 1; }
 	# The base image's ubuntu account (uid 1000) is gone.
 	! as_root getent passwd ubuntu
 }
@@ -48,14 +48,14 @@ account_is_the_configured_one() {
 workspace_files_stay_yours() {
 	touch "$workspace/existing"
 	as_account touch "$workspace/made-in-the-ide"
-	[ "$(owner_of "$workspace/made-in-the-ide")" = "$(id -u)" ] && [ "$(owner_of "$workspace/existing")" = "$(id -u)" ]
+	[[ "$(owner_of "$workspace/made-in-the-ide")" = "$(id -u)" ]] && [[ "$(owner_of "$workspace/existing")" = "$(id -u)" ]]
 }
 
 packages_go_to_the_volume() {
 	# shellcheck disable=SC2016 # expanded in the container
 	as_account bash -c '
 		for dir in /var/lib/state /var/lib/state/home /var/lib/state/r-library; do
-			[ "$(stat -c %u "$dir")" = "$(id -u)" ] || { echo "$dir is not owned by the account"; exit 1; }
+			[[ "$(stat -c %u "$dir")" = "$(id -u)" ]] || { echo "$dir is not owned by the account"; exit 1; }
 		done'
 	r_session -e "p <- .libPaths()[1]; stopifnot(identical(p, '/var/lib/state/r-library/$r_minor'), file.access(p, 2) == 0)"
 }
@@ -76,7 +76,7 @@ session_state_stays_out_of_the_workspace() {
 	as_root test -d /var/lib/state/home/.local/share/rstudio/sessions
 	local stray
 	stray="$(find "$workspace" -mindepth 1 -maxdepth 1 ! -name existing ! -name made-in-the-ide)"
-	[ -z "$stray" ] || { printf 'written to the workspace: %s\n' "$stray"; return 1; }
+	[[ -z "$stray" ]] || { printf 'written to the workspace: %s\n' "$stray"; return 1; }
 }
 
 # The session starts in the workspace, with its home in the volume and TZ set.
@@ -84,7 +84,7 @@ session_starts_in_the_workspace() {
 	local pid cwd
 	pid="$(as_root pgrep -u "$(id -u)" -x rsession | head -n 1)"
 	cwd="$(as_account readlink "/proc/$pid/cwd")"
-	[ "$cwd" = "$workspace" ] || { printf 'session working directory: %s\n' "$cwd"; return 1; }
+	[[ "$cwd" = "$workspace" ]] || { printf 'session working directory: %s\n' "$cwd"; return 1; }
 	session_environ | grep -qx 'HOME=/var/lib/state/home' || { printf 'session HOME is not in the volume\n'; return 1; }
 	r_session -e 'stopifnot(identical(Sys.timezone(), "Europe/Paris"), identical(format(as.POSIXct("2026-07-01 12:00", tz = "UTC"), tz = "", usetz = TRUE), "2026-07-01 14:00:00 CEST"))'
 }

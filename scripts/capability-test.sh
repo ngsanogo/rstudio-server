@@ -18,13 +18,13 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # shellcheck source=scripts/test-lib.sh
 . scripts/test-lib.sh
 
-if [ "${KEEP:-false}" = true ]; then
+if [[ "${KEEP:-false}" = true ]]; then
 	trap - EXIT
 	printf 'KEEP=true: the project stays up; remove it with\n  docker compose -p rstudio-capability down -v\n'
 fi
 
 workflows=()
-if [ -n "${ONLY:-}" ]; then
+if [[ -n "${ONLY:-}" ]]; then
 	read -ra workflows <<< "$ONLY"
 else
 	for file in tests/capability/workflows/*.R; do
@@ -48,7 +48,7 @@ run_workflow() {
 }
 
 build_image
-if [ "${SKIP_INSTALL:-false}" = true ]; then
+if [[ "${SKIP_INSTALL:-false}" = true ]]; then
 	project=rstudio-capability
 	workspace="$(docker compose -p "$project" exec -T rstudio printenv WORKSPACE)"
 	env_file="$(dirname "$workspace")/env"
@@ -61,7 +61,7 @@ fi
 rm -rf "$workspace/capability"
 cp -R tests/capability "$workspace/capability"
 
-if [ "${SKIP_INSTALL:-false}" != true ]; then
+if [[ "${SKIP_INSTALL:-false}" != true ]]; then
 	printf '\npackages\n'
 	check "install packages.txt (pak, BiocManager)" install_packages
 	check "every package loads in a fresh session" load_packages
