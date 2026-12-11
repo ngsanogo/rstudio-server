@@ -1,0 +1,16 @@
+# Machine-specific: uid, gid, and anything else you override. See .env.example.
+.env
+
+# Extra mounts, extra ports, anything else local. Compose reads it automatically
+# when it is there, and it describes your machine rather than this workbench.
+compose.override.yaml
+compose.override.yml
+
+# Durable bind-mounted state (library, IDE prefs, session). Survives a Docker
+# engine purge because it lives on the repo disk, not in Docker's volume store.
+# The glob covers a second workbench's DATA_DIR too -- .data-other and friends --
+# so an R library never turns up as a hundred untracked files.
+.data*/**
+!.data/.gitkeep
+
+.DS_Store

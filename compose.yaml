@@ -1,0 +1,72 @@
+# Named so `docker compose -p` can bring up an isolated copy (the smoke test does).
+name: rstudio-server
+
+services:
+  rstudio:
+    build: .
+    # Overridable so the smoke test builds under its own tag.
+    image: ${IMAGE:-rstudio-workbench}
+    restart: unless-stopped
+    # No container_name (a second copy could not start) and no `init: true`:
+    # s6-overlay is PID 1 and under tini its shutdown kills R sessions early.
+
+    # Loopback only: use a reverse proxy or SSH tunnel. The sign-in is the host
+    # account's, and the session behind it can sudo with that same password.
+    ports:
+      - "127.0.0.1:${PORT:-8787}:8787"
+
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+      # The image's 02_userconf turns its rstudio account into this one at every
+      # start. HOST_UID / HOST_GID, not UID / GID: the shell's UID is readonly.
+      HOST_USER: ${HOST_USER:?run scripts/write-env.sh (-f to refresh an existing .env)}
+      HOST_UID: ${HOST_UID:?run scripts/write-env.sh (-f to refresh an existing .env)}
+      HOST_GID: ${HOST_GID:?run scripts/write-env.sh (-f to refresh an existing .env)}
+      HOME_DIR: ${HOME_DIR:?run scripts/write-env.sh (-f to refresh an existing .env)}
+
+    # RStudio needs a few seconds before it listens; `up --wait` blocks on this.
+    # The sign-in redirect is a 302, which curl -f counts as an answer.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8787/"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+
+    # Long syntax: `bind` outright, so a source that does not start with . or /
+    # is not guessed to be a named volume.
+    volumes:
+      # The session's home, at the same path as on the host. No default on
+      # purpose: guessing a tree to mount is how a workbench comes up healthy,
+      # empty and pointed somewhere you did not mean.
+      - type: bind
+        source: ${HOME_DIR:?run scripts/write-env.sh (-f to refresh an existing .env)}
+        target: ${HOME_DIR:?run scripts/write-env.sh (-f to refresh an existing .env)}
+
+      # The host's password hashes, read by 02_userconf at every start. Keep it
+      # read-only and outside the home. macOS has no /etc/shadow: point
+      # HOST_SHADOW at a `<user>:<hash>` file (see the README).
+      - type: bind
+        source: ${HOST_SHADOW:-/etc/shadow}
+        target: /run/host/shadow
+        read_only: true
+
+      # Durable state on the repo's disk, so a Docker purge keeps it. The image
+      # creates and chowns these at startup (bind mounts arrive root-owned).
+      - type: bind
+        source: ${DATA_DIR:-.data}/r-library
+        target: /var/lib/workbench/r-library
+      - type: bind
+        source: ${DATA_DIR:-.data}/rstudio-state
+        target: /var/lib/workbench/rstudio-state
+      - type: bind
+        source: ${DATA_DIR:-.data}/rstudio-config
+        target: /var/lib/workbench/rstudio-config
+
+      # renv / pak download cache: regenerable, so a disposable named volume.
+      - type: volume
+        source: r-cache
+        target: /var/lib/workbench/cache
+
+volumes:
+  r-cache:

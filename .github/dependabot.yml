@@ -1,0 +1,44 @@
+version: 2
+
+# Dependabot reads image references and action pins, and nothing else: the
+# digest on the FROM line and the SHAs in the workflow are watched, while
+# TINYTEX_VERSION is an ARG and stays a deliberate manual bump (see the README).
+#
+# An update arrives as a pull request, which CI rebuilds the image for and runs
+# the smoke test against, rather than as a workbench that changed under you
+# overnight. Minor and patch bumps of the actions then merge themselves (ci.yml,
+# `automerge`); the base image waits for a human, and so does any major.
+#
+# One schedule for both: Monday, 05:00, Europe/Paris, like the other repositories.
+#
+# Cooldown: no version younger than a week. A poisoned release is usually caught
+# and yanked within days; a week of latency on a workbench costs nothing.
+# Security updates ignore it.
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Europe/Paris
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]
