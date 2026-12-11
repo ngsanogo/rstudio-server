@@ -13,6 +13,9 @@
 
 ### Changed
 
+- The image applies Ubuntu's pending package updates when it is built, so it
+  no longer carries system packages with known, already corrected
+  vulnerabilities between two releases of the base image.
 - `scripts/write-env.sh` creates `host-shadow` and sets `HOST_SHADOW` on hosts
   without `/etc/shadow` (macOS), so setup is the same two commands everywhere.
 - Documentation rewritten for a shorter, neutral install path.

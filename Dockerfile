@@ -9,8 +9,14 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 # What TinyTeX needs to fetch and unpack itself (curl, xz-utils), tlmgr's
 # signature check (gnupg), and XeTeX (fontconfig).
+#
+# The upgrade comes first: the base image is pinned by digest and is rebuilt
+# less often than Ubuntu publishes corrections, so without it a build carries
+# system packages (the C library, dbus, the kernel headers) with known and
+# already corrected vulnerabilities.
 # hadolint ignore=DL3008
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl fontconfig gnupg xz-utils \
  && rm -rf /var/lib/apt/lists/*
