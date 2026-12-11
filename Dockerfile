@@ -2,7 +2,7 @@
 
 # rocker/tidyverse is multi-arch (native on Apple Silicon); rocker/verse ships TeX
 # but is amd64 only. Pinned by digest, bumped by Dependabot rather than :latest.
-FROM rocker/tidyverse:4.6.1@sha256:6b8523ae3b6a948b5d71c9ac3994026aeac2d79d7f1e7421102207e84534ceae
+FROM rocker/tidyverse:4.6.2@sha256:9241ac461c924334777dd3fb047c6e5e0fd1435a85acc171f1a32836861d0a69
 
 # dash has no pipefail.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
