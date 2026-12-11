@@ -13,6 +13,12 @@
 
 ### Changed
 
+- The default local image tag is `rstudio-server` (it was
+  `rstudio-workbench`). `docker compose up` builds it again from the cache;
+  set `IMAGE=rstudio-workbench` in `.env` to keep using an image already
+  built. The volumes are untouched.
+- The README says what the MIT license covers (this repository, not the
+  software inside a built image) and carries a trademark notice.
 - The image applies Ubuntu's pending package updates when it is built, so it
   no longer carries system packages with known, already corrected
   vulnerabilities between two releases of the base image.

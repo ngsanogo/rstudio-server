@@ -5,7 +5,7 @@ services:
   rstudio:
     build: .
     # Overridable so the smoke test builds under its own tag.
-    image: ${IMAGE:-rstudio-workbench}
+    image: ${IMAGE:-rstudio-server}
     restart: unless-stopped
     # No container_name (a second copy could not start) and no `init: true`:
     # s6-overlay is PID 1 and under tini its shutdown kills R sessions early.

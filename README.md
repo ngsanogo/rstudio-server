@@ -64,7 +64,7 @@ required ones; the rest are optional.
 | `HOST_SHADOW` | `/etc/shadow` | password hashes for sign-in (read-only) |
 | `TZ` | `Etc/UTC` | session timezone |
 | `PORT` | `8787` | loopback port |
-| `IMAGE` | `rstudio-workbench` | local image tag |
+| `IMAGE` | `rstudio-server` | local image tag |
 
 `HOME_DIR` must be absolute. You can point it at a smaller tree than `$HOME`
 (for example a projects folder). Local overrides belong in
@@ -134,4 +134,20 @@ against [tinytex-releases](https://github.com/rstudio/tinytex-releases/releases)
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). That license covers what is in this repository:
+the `Dockerfile`, the Compose file and the scripts.
+
+This project publishes no image. The one you build holds software that keeps
+its own licenses, among them R (GPL-2 or GPL-3), the open-source edition of
+RStudio Server (AGPL-3.0), what the Rocker Project's image adds, TinyTeX with
+its TeX Live packages, and Ubuntu's packages. If you pass a built image on to
+someone else, those licenses apply to what you hand over.
+
+## Trademarks
+
+RStudio and Posit are trademarks of Posit Software, PBC. This is an
+independent project: it is not affiliated with, endorsed by, or sponsored by
+Posit, the R Foundation, the Rocker Project, or Docker, Inc. Their names
+appear only to say what the image contains. "Workbench" in this repository
+means the environment you run here; it is not Posit Workbench, Posit's
+commercial product, and contains none of it.
