@@ -24,6 +24,8 @@
   `.trivyignore` documents why the image starts as root (s6 / user remap).
 - `mise.toml` pins the lint tools; CI installs them via mise-action.
 - `ci-ok` aggregates lint and smoke for a single required check.
+- `CODEOWNERS` and a pull request template: a contributor's pull request gets
+  a reviewer and the list of what to check before asking for one.
 
 ## 0.1.0
 
