@@ -1,0 +1,20 @@
+name: Feature
+description: Something the image or the setup should do. Open this before a large pull request.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you want to do with R or RStudio, and what stops you
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you suggest
+      description: A system library, a setting, a change to the compose file... and how a test in tests/capability could prove it works.
+  - type: textarea
+    id: cost
+    attributes:
+      label: Cost
+      description: Image size, build time, a new setting to explain. The image stays general-purpose and for one person.

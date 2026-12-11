@@ -1,194 +1,172 @@
 # syntax=docker/dockerfile:1
 
-# rocker/tidyverse is multi-arch (native on Apple Silicon); rocker/verse ships TeX
-# but is amd64 only. Pinned by digest, bumped by Dependabot rather than :latest.
-FROM rocker/tidyverse:4.6.2@sha256:9241ac461c924334777dd3fb047c6e5e0fd1435a85acc171f1a32836861d0a69
+# uv, the Python package and project manager: reticulate uses it to provide
+# Python packages (py_require), and it is on the PATH for the terminal. Taken
+# from its own image so Dependabot bumps it like the base.
+FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
 
-# dash has no pipefail.
+# Plain Ubuntu LTS, nothing else underneath. Not Debian: Posit Public Package
+# Manager serves prebuilt R packages for Ubuntu on amd64 *and* arm64, while for
+# Debian arm64 gets sources only, so every install would compile on Apple
+# Silicon or a Raspberry Pi. RStudio Server ships for Ubuntu too. Multi-arch,
+# pinned by digest, bumped by Dependabot.
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+
+# Every RUN below, heredocs included, runs in bash: dash has no pipefail.
+# hadolint 2.15 reads a heredoc as POSIX sh unless SHELL is the instruction
+# right before it, hence the SC3040 (pipefail) and SC3054 (arrays) ignores.
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-# What TinyTeX needs to fetch and unpack itself (curl, xz-utils), tlmgr's
-# signature check (gnupg), and XeTeX (fontconfig).
-#
-# The upgrade comes first: the base image is pinned by digest and is rebuilt
-# less often than Ubuntu publishes corrections, so without it a build carries
-# system packages (the C library, dbus, the kernel headers) with known and
-# already corrected vulnerabilities.
-# hadolint ignore=DL3008
-RUN apt-get update \
- && apt-get upgrade -y --no-install-recommends \
- && apt-get install -y --no-install-recommends \
-      ca-certificates curl fontconfig gnupg xz-utils \
- && rm -rf /var/lib/apt/lists/*
+ARG TARGETARCH
+ARG DEBIAN_FRONTEND=noninteractive
 
-# TeX, so knitting to PDF works out of the box. First because it is the slow,
-# rarely changing layer.
-#
-# The tree stays owned by root with a fixed package set. Do NOT make it writable
-# so tinytex can install on demand: `tlmgr install` as the session user rebuilds
-# the engine formats in user mode against a sys tree, deletes latex.fmt and
-# friends, and fails to rebuild them -- nothing compiles afterwards. A missing
-# package fails the render clearly instead; add it below and rebuild.
-#
-# fmtutil-sys is required: without it no formats exist and the first render dies
-# with "-user mode but path setup is -sys type". The probe renders a real
-# document because `xelatex --version` passes with no format file at all.
-#
-# `update --self --all` is required too: a TinyTeX bundle goes stale within weeks
-# and tlmgr then refuses every install. TINYTEX_VERSION is bumped by hand
+# R and RStudio Server: exact versions of Posit's own builds, checked against a
+# SHA-256 per architecture. scripts/update-versions.sh rewrites these lines
 # (Dependabot does not read ARGs).
-ENV TINYTEX_DIR=/opt/TinyTeX
-ARG TINYTEX_VERSION=2026.10
-RUN set -eux; \
-    Rscript -e 'tinytex::install_tinytex(version = Sys.getenv("TINYTEX_VERSION"), dir = Sys.getenv("TINYTEX_DIR"), force = TRUE)'; \
-    tlmgr="$(echo "$TINYTEX_DIR"/bin/*/tlmgr)"; \
-    "$tlmgr" option sys_bin /usr/local/bin; \
-    "$tlmgr" path add; \
-    "$tlmgr" update --self --all; \
-    "$tlmgr" install \
-      academicons amsmath booktabs caption enumitem environ etoolbox fancyhdr \
-      fancyvrb float fontawesome fontspec framed geometry hyperref ifmtarg \
-      koma-script microtype multirow parskip pgf ragged2e setspace sourcesans \
-      tcolorbox tikzfill trimspaces unicode-math upquote xcolor xifthen xurl; \
-    "$(dirname "$tlmgr")"/fmtutil-sys --all > /dev/null; \
-    printf '%s' '\documentclass{article}\usepackage{fontspec}\begin{document}ok\end{document}' > /tmp/probe.tex; \
-    xelatex -interaction=batchmode -output-directory=/tmp /tmp/probe.tex > /dev/null; \
-    test -f /tmp/probe.pdf; \
-    rm -f /tmp/probe.*
+ARG R_VERSION=4.6.2
+ARG R_SHA256_AMD64=a32545ed879b04c86474b9de0dc33202933cd51dc19a9520b0dbff7c478118d9
+ARG R_SHA256_ARM64=0727e08caf0c5ba1a5af27e7a5ee08ae90364141b941e369886ebc77c2321935
+ARG RSTUDIO_VERSION=2026.11.1-204
+ARG RSTUDIO_SHA256_AMD64=9119d8a833dc3ffb12c27f66d9f42e35159fdf57da18c640608c82dfa3e8c1d2
+ARG RSTUDIO_SHA256_ARM64=85db669c933a175459e5c6323dd78fb3c9c1fc24b91dbb64f2dab15082808ca1
 
-# Workbench state lives under /var/lib/workbench, never in the home (the host's
-# home is mounted at its own path). compose mounts named volumes there.
-# S6_BEHAVIOUR_IF_STAGE2_FAILS=2 stops the container when a cont-init hook fails
-# (restart: unless-stopped then retries visibly) instead of starting an IDE
-# nobody can sign in to.
-ENV RSTUDIO_DATA_HOME=/var/lib/workbench/rstudio-state \
-    RSTUDIO_CONFIG_HOME=/var/lib/workbench/rstudio-config \
-    R_USER_CACHE_DIR=/var/lib/workbench/cache \
-    S6_BEHAVIOUR_IF_STAGE2_FAILS=2
+ENV LANG=en_US.UTF-8 \
+    R_VERSION=${R_VERSION} \
+    RSTUDIO_VERSION=${RSTUDIO_VERSION}
 
-# Package library, scoped by R minor version: compiled packages break across
-# minors, and the library outlives the image. Set here, not in compose, because
-# rocker's 01_set_env rewrites Renviron.site from the container environment at
-# every start. R_LIBS_USER is pinned too so a native R's ~/R/... library in the
-# host home cannot load ahead of the image's packages. The 03 hook reads this
-# back rather than repeating the path.
-# Single quotes deliberate: $major/$minor are R syntax.
-# hadolint ignore=SC2016
-RUN set -eux; \
-    r_lib="/var/lib/workbench/r-library/$(Rscript -e 'cat(paste(R.version$major, sub("[.].*", "", R.version$minor), sep = "."))')"; \
-    renviron=/usr/local/lib/R/etc/Renviron.site; \
-    sed -i '/^R_LIBS=/d; /^R_LIBS_USER=/d' "$renviron"; \
-    printf 'R_LIBS=%s\nR_LIBS_USER=%s\n' "$r_lib" "$r_lib" >> "$renviron"
-
-# The session runs as the host user: same name, ids, home and password hash.
+# The system: what R packages need to build or load, so that installing a
+# package does not stop at a missing library. Grouped by what asks for it.
 #
-# This REPLACES rocker's 02_userconf rather than configuring it. Whenever the uid
-# is not 1000 that script deletes and recreates the user and runs `chown -R` over
-# /home/rstudio -- through everything mounted beneath it, i.e. every file in a
-# host home. NEVER reintroduce a recursive chown of the home. (scripts/lint.sh
-# fails on one.) The base image is overwritten by name so a bump that renames
-# the hook breaks the build instead of running two scripts against one account.
+# The upgrade comes first: the base image is rebuilt less often than Ubuntu
+# publishes fixes, and the published image is rebuilt every week to take them.
 #
-# The image's rstudio account has the password "rstudio"; it is renamed to the
-# host user at startup and locked here so no half-run startup leaves it open.
-RUN test -f /etc/cont-init.d/02_userconf && usermod -L rstudio
-COPY --chmod=755 <<'HOOK' /etc/cont-init.d/02_userconf
-#!/usr/bin/with-contenv bash
-# Idempotent: `docker restart` runs it again on an already-converted container.
-set -eu
+# The base image's own `ubuntu` account holds uid 1000, the id most hosts give
+# their first user: it goes, so the session account can take it.
+# hadolint ignore=DL3008,SC3040,SC3054
+RUN <<'EOF'
+set -euxo pipefail
+userdel --remove ubuntu
+packages=(
+  # the container itself
+  ca-certificates curl locales tzdata tini sudo gnupg
+  # terminal
+  git openssh-client less nano procps file unzip zip xz-utils bzip2
+  # compilers and build tools, for packages built from source
+  build-essential gfortran cmake pkg-config autoconf automake libtool
+  # network, web, crypto, git
+  libcurl4-openssl-dev libssl-dev libxml2-dev libxslt1-dev libgit2-dev
+  libssh-dev libssh2-1-dev libsodium-dev libsecret-1-dev
+  # fonts, text shaping, images, graphics devices, 3D
+  libfontconfig1-dev libfreetype-dev libharfbuzz-dev libfribidi-dev
+  libpng-dev libjpeg-dev libtiff-dev libwebp-dev libcairo2-dev libxt-dev
+  librsvg2-dev libglu1-mesa-dev libmagick++-dev
+  # documents and OCR
+  libpoppler-cpp-dev libtesseract-dev libleptonica-dev tesseract-ocr-eng
+  qpdf ghostscript fonts-dejavu-core fonts-liberation2
+  # geospatial
+  libgdal-dev libgeos-dev libproj-dev libudunits2-dev
+  # databases; gdal already brings the MySQL headers, which conflict with
+  # MariaDB's, so MariaDB gets its runtime library only
+  libpq-dev libmariadb3 unixodbc-dev libsqlite3-dev
+  # numerics, scientific formats, messaging, parsing
+  libgmp-dev libmpfr-dev libgsl-dev libfftw3-dev libglpk-dev
+  libhdf5-dev libnetcdf-dev libzmq3-dev libicu-dev libarchive-dev
+  libjq-dev libprotobuf-dev protobuf-compiler
+  # Java, for rJava and the packages built on it
+  default-jdk-headless
+  # Python, for reticulate
+  python3 python3-dev python3-venv
+)
+apt-get update
+apt-get upgrade -y --no-install-recommends
+apt-get install -y --no-install-recommends "${packages[@]}"
+sed -i 's/^# *\(en_US.UTF-8\)/\1/' /etc/locale.gen
+locale-gen
+rm -rf /var/lib/apt/lists/*
+EOF
 
-user="${HOST_USER:?}"
-uid="${HOST_UID:?}"
-gid="${HOST_GID:?}"
-home="${HOME_DIR:?}"
-shadow=/run/host/shadow
-
-fail() {
-	printf '02_userconf: %s\n' "$*" >&2
-	exit 1
-}
-
-# rstudio becomes the host user. Any *other* pre-existing account of that name
-# (root, rstudio-server) is the image's own: taking it over would give it a home,
-# a password and sudo.
-if ! getent passwd "$user" > /dev/null; then
-	usermod -l "$user" rstudio
-elif [ "$user" != rstudio ] && [ "$(getent passwd "$user" | cut -d: -f3,6)" != "$uid:$home" ]; then
-	fail "HOST_USER=$user is an account this image already has; the workbench cannot run as it"
-fi
-owner="$(getent passwd "$uid" | cut -d: -f1)"
-if [ -n "$owner" ] && [ "$owner" != "$user" ]; then
-	fail "HOST_UID=$uid already belongs to $owner in this image"
-fi
-# -o: the host gid may collide (macOS staff is 20, Ubuntu dialout); sharing a gid is harmless.
-groupmod -o -g "$gid" "$(id -gn "$user")"
-
-# usermod re-owns the old uid's files under the home when the uid changes; point
-# it at a nonexistent home for that step so it has nothing to walk.
-usermod -u "$uid" -d /nonexistent "$user" > /dev/null
-usermod -d "$home" -s /bin/bash "$user"
-
-# The host's hash, read at every start. No usable one (absent, locked, unset)
-# stops the container instead of starting an IDE nobody can sign in to.
-hash="$(awk -F: -v u="$user" '$1 == u { print $2 }' "$shadow")"
-case "$hash" in
-'' | '!'* | '*'*)
-	fail "no usable password for $user in $shadow"
-	;;
+# R, from Posit's prebuilt packages (installed under /opt/R/<version>), and
+# RStudio Server. On arm64, RStudio's build comes from Posit's build bucket:
+# its download page lists amd64 only.
+# hadolint ignore=SC3040,SC3054
+RUN <<'EOF'
+set -euxo pipefail
+case "$TARGETARCH" in
+  amd64) r_sha="$R_SHA256_AMD64" rs_sha="$RSTUDIO_SHA256_AMD64" rs_host=https://download2.rstudio.org ;;
+  arm64) r_sha="$R_SHA256_ARM64" rs_sha="$RSTUDIO_SHA256_ARM64" rs_host=https://s3.amazonaws.com/rstudio-ide-build ;;
+  *) echo "unsupported architecture: $TARGETARCH" >&2; exit 1 ;;
 esac
-usermod -p "$hash" "$user"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLo /tmp/r.deb "https://cdn.posit.co/r/ubuntu-2604/pkgs/r-${R_VERSION}_1_${TARGETARCH}.deb"
+curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLo /tmp/rstudio.deb "$rs_host/server/jammy/$TARGETARCH/rstudio-server-${RSTUDIO_VERSION}-${TARGETARCH}.deb"
+printf '%s  %s\n' "$r_sha" /tmp/r.deb "$rs_sha" /tmp/rstudio.deb | sha256sum --check --strict
+apt-get update
+apt-get install -y --no-install-recommends /tmp/r.deb /tmp/rstudio.deb
+rm -rf /var/lib/apt/lists/* /tmp/*.deb
+ln -s "/opt/R/$R_VERSION/bin/R" /usr/local/bin/R
+ln -s "/opt/R/$R_VERSION/bin/Rscript" /usr/local/bin/Rscript
+# RStudio bundles Quarto and pandoc: put them on everyone's PATH.
+ln -s /usr/lib/rstudio-server/bin/quarto/bin/quarto /usr/local/bin/quarto
+ln -s /usr/lib/rstudio-server/bin/quarto/bin/tools/*/pandoc /usr/local/bin/pandoc
+R CMD javareconf > /dev/null
+R --version | head -n 1
+rstudio-server version
+quarto --version
+pandoc --version | head -n 1
+EOF
 
-# sudo with a password, never passwordless: the home is mounted without nosuid,
-# so root in the session can leave a setuid binary the host will honour.
-# staff owns R's site library.
-usermod -a -G sudo,staff "$user"
+COPY --from=uv /uv /uvx /usr/local/bin/
 
-# Only this account may sign in: rocker's install scripts recreate rstudio with
-# the password "rstudio" when they find none. rserver also refuses uids < 1000
-# unless told otherwise (a macOS account is 501).
-getent group workbench > /dev/null || groupadd --system workbench
-usermod -a -G workbench "$user"
-sed -i '/^auth-minimum-user-id=/d; /^auth-required-user-group=/d' /etc/rstudio/rserver.conf
-printf 'auth-minimum-user-id=%s\nauth-required-user-group=workbench\n' "$uid" >> /etc/rstudio/rserver.conf
+# Configuration. The entrypoint writes rserver.conf, rsession.conf and R's
+# Renviron.site at every start; these are the parts that do not change.
+#   - Rprofile.site: package repositories (prebuilt binaries for this release);
+#   - Renviron.site: where installed packages go (the state volume);
+#   - rstudio-prefs.json: IDE defaults (no .RData, no history, the terminal
+#     opens in the working directory); your own preferences override them key
+#     by key.
+# The rstudio-users group is the only one allowed to sign in.
+COPY --chmod=0644 image/Rprofile.site /opt/R/${R_VERSION}/lib/R/etc/Rprofile.site
+COPY --chmod=0644 image/Renviron.site /usr/local/share/rstudio-server/Renviron.site
+COPY --chmod=0644 image/rstudio-prefs.json /etc/rstudio/rstudio-prefs.json
+COPY --chmod=0755 image/entrypoint.sh /usr/local/bin/rstudio-entrypoint
+# hadolint ignore=SC3040,SC3054
+RUN <<'EOF'
+set -euxo pipefail
+. /etc/os-release
+sed -i "s/@CODENAME@/$VERSION_CODENAME/" "/opt/R/$R_VERSION/lib/R/etc/Rprofile.site"
+groupadd --system rstudio-users
+install -d /var/lib/state
+EOF
 
-# Zone for processes that do not inherit TZ.
-ln -snf "/usr/share/zoneinfo/${TZ:-Etc/UTC}" /etc/localtime
-printf '%s\n' "${TZ:-Etc/UTC}" > /etc/timezone
-HOOK
-
-# Bind mounts arrive empty and root-owned (unlike named volumes, which are seeded
-# from the image): create the durable directories and hand them to the session
-# user. Non-recursive on purpose; idempotent; runs after 02_userconf.
-COPY --chmod=755 <<'HOOK' /etc/cont-init.d/03_durable_state
-#!/usr/bin/with-contenv bash
-set -eu
-
-renviron=/usr/local/lib/R/etc/Renviron.site
-# The versioned library path is defined once, above, as R_LIBS in Renviron.site.
-# 01_set_env may have appended an outside R_LIBS; the last one wins, and the first
-# entry of that search path is the one R installs into.
-r_libs="$(sed -n 's/^R_LIBS=//p' "$renviron" | tail -n 1)"
-r_libs="${r_libs%%:*}"
-if [ -z "$r_libs" ]; then
-	printf '03_durable_state: no R_LIBS line in %s\n' "$renviron" >&2
-	exit 1
+# Your own additions, baked in at build time: EXTRA_APT_PACKAGES in .env, then
+# `docker compose up -d --build`.
+ARG EXTRA_APT_PACKAGES=""
+# hadolint ignore=DL3008,SC3040,SC3054
+RUN <<'EOF'
+set -euxo pipefail
+read -ra extra <<< "$EXTRA_APT_PACKAGES"
+if [ "${#extra[@]}" -gt 0 ]; then
+  apt-get update
+  apt-get install -y --no-install-recommends "${extra[@]}"
+  rm -rf /var/lib/apt/lists/*
 fi
+EOF
 
-for dir in \
-	/var/lib/workbench/r-library \
-	"$r_libs" \
-	/var/lib/workbench/rstudio-state \
-	/var/lib/workbench/rstudio-config \
-	/var/lib/workbench/cache; do
-	mkdir -p "$dir"
-	chown "${HOST_UID:?}:${HOST_GID:?}" "$dir"
-done
-HOOK
+# Licenses: this repository (MIT), R (GPL-2 or GPL-3), RStudio Server's
+# open-source edition (AGPL-3.0). Ubuntu's packages keep their own, listed in
+# /usr/share/doc/*/copyright.
+LABEL org.opencontainers.image.title="rstudio-server" \
+      org.opencontainers.image.description="R and RStudio Server for one person: a home server, a laptop, a web IDE" \
+      org.opencontainers.image.source="https://github.com/ngsanogo/rstudio-server" \
+      org.opencontainers.image.licenses="MIT AND (GPL-2.0-only OR GPL-3.0-only) AND AGPL-3.0-only"
 
-# rocker's IDE defaults (no .RData, no history) sit in the rstudio user's prefs,
-# which the session no longer reads (config home is a bind mount). At the system
-# location they still apply and the user's own prefs override them per key.
-RUN set -eux; \
-    mv /home/rstudio/.config/rstudio/rstudio-prefs.json /etc/rstudio/rstudio-prefs.json; \
-    chown root:root /etc/rstudio/rstudio-prefs.json; \
-    chmod 0644 /etc/rstudio/rstudio-prefs.json
+EXPOSE 8787
+VOLUME ["/var/lib/state"]
+
+# RStudio answers once it listens; with sign-in on, / redirects (302), which
+# curl -f still counts as an answer.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD ["curl", "-fsS", "-o", "/dev/null", "http://localhost:8787/"]
+
+# The entrypoint runs as root to create the session account; RStudio then runs
+# each R session as that account. tini reaps processes and forwards signals.
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/rstudio-entrypoint"]

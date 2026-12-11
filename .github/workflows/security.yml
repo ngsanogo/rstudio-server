@@ -1,8 +1,9 @@
 name: Security
 
-# Dependency review on each pull request. Trivy scans the image we build
-# (OS packages and libraries in rocker/tidyverse). Each day it also rebuilds
-# and scans, so an advisory published after the last push still shows up.
+# Dependency review on each pull request. Trivy scans the Dockerfile and compose
+# file on every change, and the image itself (Ubuntu's packages, R, RStudio
+# Server and what it bundles) on main and every day, so an advisory published
+# after the last push still shows up.
 on:
   push:
     branches: [main]
@@ -78,12 +79,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Build the image
-        run: docker build --tag rstudio-workbench:scan .
+        run: docker build --pull --tag rstudio-server:scan .
       - name: Scan the image's packages
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: image
-          image-ref: rstudio-workbench:scan
+          image-ref: rstudio-server:scan
           scanners: vuln
           vuln-type: os,library
           severity: HIGH,CRITICAL

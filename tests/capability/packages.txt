@@ -1,0 +1,172 @@
+# Packages the capability suite installs as the session account and loads, one
+# R process each. Among the most downloaded on CRAN and Bioconductor, across
+# what people do with R. A failure here means someone's install.packages()
+# would fail too. "bioc::" marks a Bioconductor package.
+
+# data: import, wrangling, storage
+tidyverse
+data.table
+dtplyr
+dbplyr
+janitor
+stringi
+glue
+fs
+here
+readxl
+writexl
+openxlsx
+haven
+vroom
+arrow
+duckdb
+nanoparquet
+fst
+qs2
+jsonlite
+yaml
+zoo
+xts
+
+# web, APIs, security
+httr
+httr2
+curl
+rvest
+xml2
+openssl
+sodium
+keyring
+plumber
+
+# interactive apps and widgets
+shiny
+bslib
+shinydashboard
+shinyWidgets
+DT
+htmlwidgets
+plotly
+leaflet
+reactable
+
+# graphics
+patchwork
+ggrepel
+viridis
+cowplot
+ragg
+svglite
+Cairo
+magick
+rgl
+
+# tables and documents
+gt
+flextable
+officer
+kableExtra
+gtsummary
+knitr
+rmarkdown
+quarto
+bookdown
+blogdown
+pkgdown
+xaringan
+tinytex
+
+# package development and tooling
+devtools
+usethis
+testthat
+roxygen2
+lintr
+styler
+covr
+rcmdcheck
+renv
+pak
+remotes
+gert
+gh
+profvis
+bench
+languageserver
+callr
+processx
+
+# compiled code and other languages
+Rcpp
+RcppArmadillo
+RcppEigen
+cpp11
+BH
+V8
+reticulate
+rJava
+
+# statistics and machine learning
+tidymodels
+caret
+xgboost
+ranger
+randomForest
+glmnet
+lme4
+e1071
+nloptr
+forecast
+fable
+tsibble
+brms
+rstan
+igraph
+tidygraph
+ggraph
+
+# spatial
+sf
+terra
+stars
+s2
+units
+lwgeom
+
+# databases
+DBI
+RSQLite
+RPostgres
+RMariaDB
+odbc
+pool
+mongolite
+
+# parallel and pipelines
+future
+furrr
+foreach
+doParallel
+parallelly
+targets
+mirai
+
+# text, PDF, OCR
+pdftools
+tesseract
+quanteda
+tidytext
+SnowballC
+stringdist
+
+# numerics and scientific formats
+gmp
+Rmpfr
+gsl
+ncdf4
+hdf5r
+
+# Bioconductor
+BiocManager
+bioc::Biostrings
+bioc::DESeq2

@@ -1,5 +1,4 @@
-# Nothing from this directory ends up in the image: the home and the durable
-# state are bind-mounted at run time, and the startup hooks the Dockerfile
-# installs are written from heredocs rather than copied from here. So the build
-# context stays empty.
+# The build only needs the files under image/: everything else (your .env, the
+# scripts, the docs) stays out of the context and out of the image.
 *
+!image/

@@ -1,0 +1,8 @@
+{
+    "save_workspace": "never",
+    "load_workspace": false,
+    "always_save_history": false,
+    "reuse_sessions_for_project_links": true,
+    "posix_terminal_shell": "bash",
+    "terminal_initial_directory": "current"
+}
