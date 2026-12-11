@@ -1,0 +1,3 @@
+# s6-overlay and 02_userconf must start as root to remap the session account;
+# RStudio then runs as HOST_USER. A Dockerfile USER would break startup.
+AVD-DS-0002

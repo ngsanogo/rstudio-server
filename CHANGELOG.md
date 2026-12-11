@@ -21,6 +21,7 @@
 
 - CodeQL (`actions`, security-extended), SonarCloud properties, Trivy
   (config + image), dependency-review, gitleaks, actionlint and zizmor.
+  `.trivyignore` documents why the image starts as root (s6 / user remap).
 - `mise.toml` pins the lint tools; CI installs them via mise-action.
 - `ci-ok` aggregates lint and smoke for a single required check.
 
