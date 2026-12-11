@@ -43,30 +43,31 @@ services:
         source: ${HOME_DIR:?run scripts/write-env.sh (-f to refresh an existing .env)}
         target: ${HOME_DIR:?run scripts/write-env.sh (-f to refresh an existing .env)}
 
-      # The host's password hashes, read by 02_userconf at every start. Keep it
-      # read-only and outside the home. macOS has no /etc/shadow: point
-      # HOST_SHADOW at a `<user>:<hash>` file (see the README).
+      # Password hashes for sign-in, read by 02_userconf at every start. Keep
+      # read-only and outside the home. Default /etc/shadow; on hosts without
+      # it, write-env.sh creates host-shadow and sets HOST_SHADOW.
       - type: bind
         source: ${HOST_SHADOW:-/etc/shadow}
         target: /run/host/shadow
         read_only: true
 
-      # Durable state on the repo's disk, so a Docker purge keeps it. The image
-      # creates and chowns these at startup (bind mounts arrive root-owned).
-      - type: bind
-        source: ${DATA_DIR:-.data}/r-library
+      # Workbench state stays in Docker, not on the host tree. The image creates
+      # and chowns the mount points at startup (volumes arrive root-owned).
+      - type: volume
+        source: r-library
         target: /var/lib/workbench/r-library
-      - type: bind
-        source: ${DATA_DIR:-.data}/rstudio-state
+      - type: volume
+        source: rstudio-state
         target: /var/lib/workbench/rstudio-state
-      - type: bind
-        source: ${DATA_DIR:-.data}/rstudio-config
+      - type: volume
+        source: rstudio-config
         target: /var/lib/workbench/rstudio-config
-
-      # renv / pak download cache: regenerable, so a disposable named volume.
       - type: volume
         source: r-cache
         target: /var/lib/workbench/cache
 
 volumes:
+  r-library:
+  rstudio-state:
+  rstudio-config:
   r-cache:

@@ -51,7 +51,7 @@ RUN set -eux; \
     rm -f /tmp/probe.*
 
 # Workbench state lives under /var/lib/workbench, never in the home (the host's
-# home is mounted at its own path). compose mounts DATA_DIR there.
+# home is mounted at its own path). compose mounts named volumes there.
 # S6_BEHAVIOUR_IF_STAGE2_FAILS=2 stops the container when a cont-init hook fails
 # (restart: unless-stopped then retries visibly) instead of starting an IDE
 # nobody can sign in to.

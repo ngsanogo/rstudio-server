@@ -1,0 +1,13 @@
+# Tool pins for local lint and CI (mise-action). After a clone or a change:
+#   mise install
+#
+# hadolint is GPL-3.0: a development tool, never part of the image.
+
+min_version = "2026.10.2"
+
+[tools]
+actionlint = "1.7.12"
+gitleaks = "8.30.1"
+hadolint = "2.15.1"
+shellcheck = "0.11.0"
+zizmor = "1.33.1"

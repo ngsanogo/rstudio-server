@@ -3,6 +3,7 @@ version: 2
 # Dependabot reads image references and action pins, and nothing else: the
 # digest on the FROM line and the SHAs in the workflow are watched, while
 # TINYTEX_VERSION is an ARG and stays a deliberate manual bump (see the README).
+# mise.toml (actionlint, shellcheck, zizmor, hadolint, gitleaks) moves by hand.
 #
 # An update arrives as a pull request, which CI rebuilds the image for and runs
 # the smoke test against, rather than as a workbench that changed under you

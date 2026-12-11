@@ -24,3 +24,10 @@ configuration).
 
 Out of scope: mounting a host home that already contains secrets (that is the
 intended design), or publishing the port beyond loopback.
+
+## Automated checks
+
+Pull requests and `main` run CodeQL (GitHub Actions), dependency-review, Trivy
+(config always; image on `main` and on a daily schedule), gitleaks, actionlint
+and zizmor, plus the existing lint and smoke jobs. Findings from CodeQL and
+Trivy appear in the repository Security tab when code scanning is enabled.
