@@ -80,7 +80,7 @@ ensure_host_shadow() {
 
 	shadow_path="$PWD/host-shadow"
 	image="$(grep -E '^IMAGE=' "$target" 2>/dev/null | head -1 | cut -d= -f2- || true)"
-	image="${image:-rstudio-workbench}"
+	image="${image:-rstudio-server}"
 
 	if ! docker image inspect "$image" >/dev/null 2>&1; then
 		printf 'building image %s (needed to hash the sign-in password)\n' "$image" >&2

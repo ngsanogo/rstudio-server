@@ -6,7 +6,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 PROJECT="${SMOKE_PROJECT:-rstudio-smoke}"
 PORT="${SMOKE_PORT:-18787}"
-IMAGE="rstudio-workbench:smoke"
+IMAGE="rstudio-server:smoke"
 ACCOUNT="${SMOKE_USER:-workbench}" # not the caller's name: it must rename the image's rstudio account
 BROWSER="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
