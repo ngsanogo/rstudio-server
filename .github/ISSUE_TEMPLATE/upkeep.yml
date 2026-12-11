@@ -1,0 +1,28 @@
+name: Upkeep
+description: The periodic round of maintenance (a few times a year, or after an R or RStudio release).
+title: "Upkeep: YYYY-MM"
+labels: [upkeep]
+body:
+  - type: checkboxes
+    id: necessary
+    attributes:
+      label: Necessary
+      options:
+        - label: "`scripts/update-versions.sh`: R and RStudio Server to the latest releases, both architectures (the weekly `versions` job opens an issue when they move)"
+        - label: Ubuntu still the current LTS, and P3M serves binaries for its codename on amd64 and arm64
+        - label: Dependabot backlog cleared (base image, uv, actions); mise.toml lint tools bumped by hand
+        - label: "`tests/capability/packages.txt` and `workflows/` still match what people use R for"
+        - label: CI green on amd64 and arm64; the Monday rebuild published
+        - label: README, .env.example, CONTRIBUTING and CHANGELOG match the entrypoint and compose.yaml
+        - label: Trivy and CodeQL findings reviewed; `.trivyignore` reasons still true
+  - type: checkboxes
+    id: optional
+    attributes:
+      label: Optional
+      options:
+        - label: Image size and build time compared with the last round
+        - label: System libraries some popular package now needs, or no longer needs
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes

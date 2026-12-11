@@ -1,0 +1,46 @@
+name: Bug
+description: Something does not work as the README says.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: For a package that fails to install or load, the package name and the error.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      placeholder: |
+        1. .env with ... (no PASSWORD, no paths you would rather keep private)
+        2. docker compose up -d --wait
+        3. In RStudio: install.packages("...")
+    validations:
+      required: true
+  - type: input
+    id: image
+    attributes:
+      label: Image
+      description: "`docker compose images` or `docker image inspect --format '{{index .RepoDigests 0}}' <image>`"
+      placeholder: ghcr.io/ngsanogo/rstudio-server:latest@sha256:...
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options:
+        - Linux, amd64
+        - Linux, arm64 (Raspberry Pi, ARM server)
+        - macOS, Apple Silicon (Docker Desktop)
+        - macOS, Intel (Docker Desktop)
+        - Windows (Docker Desktop / WSL)
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "`docker compose logs` (the entrypoint says why it stops), with anything private removed."
+      render: text

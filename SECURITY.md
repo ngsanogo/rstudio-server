@@ -17,17 +17,23 @@ version receives a separate fix.
 
 ## Scope
 
-In scope: flaws that let an untrusted person break confidentiality, integrity,
-or availability of a workbench instance (for example escaping the container in
-an unexpected way, or exposing the IDE beyond loopback through a default
-configuration).
+In scope: flaws that let an untrusted person break the confidentiality,
+integrity or availability of an instance, for example: the IDE reachable
+beyond loopback with the default settings; `PASSWORD` leaking into the
+session, a file or the logs; the sign-in page accepting anyone when
+`PASSWORD` is set; the container changing ownership of host files other than
+the state volume; a published image that differs from what CI tested.
 
-Out of scope: mounting a host home that already contains secrets (that is the
-intended design), or publishing the port beyond loopback.
+Out of scope, by design: no sign-in when `PASSWORD` is empty (whoever reaches
+the port has the session, which is why it listens on loopback); what you
+choose to mount as `WORKSPACE`; opening the port with `BIND_ADDRESS` without a
+`PASSWORD`; vulnerabilities in R packages you install.
 
 ## Automated checks
 
 Pull requests and `main` run CodeQL (GitHub Actions), dependency-review, Trivy
 (config always; image on `main` and on a daily schedule), gitleaks, actionlint
-and zizmor, plus the existing lint and smoke jobs. Findings from CodeQL and
+and zizmor, plus lint, smoke and capability on amd64 and arm64. The published
+image carries a provenance attestation:
+`gh attestation verify oci://ghcr.io/ngsanogo/rstudio-server:latest --owner ngsanogo`. Findings from CodeQL and
 Trivy appear in the repository Security tab when code scanning is enabled.
