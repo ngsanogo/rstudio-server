@@ -3,7 +3,7 @@
 # uv, the Python package and project manager: reticulate uses it to provide
 # Python packages (py_require), and it is on the PATH for the terminal. Taken
 # from its own image so Dependabot bumps it like the base.
-FROM ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 AS uv
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
 
 # Plain Ubuntu LTS, nothing else underneath. Not Debian: Posit Public Package
 # Manager serves prebuilt R packages for Ubuntu on amd64 *and* arm64, while for
