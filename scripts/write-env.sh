@@ -7,10 +7,8 @@
 #   scripts/write-env.sh -f [folder]  # rewrite an existing .env, keeping your
 #                                     # other settings (PASSWORD, PORT, ...)
 #
-# -f also migrates an .env from before 0.2 (HOME_DIR, HOST_USER, HOST_UID,
-# HOST_GID, HOST_SHADOW, DISABLE_AUTH, DATA_DIR, and an IMAGE pointing at the
-# old locally built rstudio-workbench). WRITE_ENV_TARGET overrides the
-# destination (scripts/lint.sh uses it so it never touches your .env).
+# WRITE_ENV_TARGET overrides the destination (scripts/lint.sh uses it so it
+# never touches your .env).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -35,15 +33,13 @@ if [[ -e "$target" ]] && [[ "$force" = false ]]; then
 	exit 1
 fi
 
-# Keys this script owns, and keys of the old layout it replaces.
+# Keys this script owns; -f keeps every other line of an existing .env.
 managed='ACCOUNT|PUID|PGID|TZ|WORKSPACE'
-retired='HOME_DIR|HOST_USER|HOST_UID|HOST_GID|HOST_SHADOW|DISABLE_AUTH|DATA_DIR|IMAGE=rstudio-workbench(:[^[:space:]]*)?'
 value_of() { sed -n "s/^$1=//p" "$target" 2> /dev/null | tail -n 1 | sed "s/^'\(.*\)'\$/\1/"; }
 
-# The folder: the argument, else the one already set (or an old HOME_DIR), else $HOME.
+# The folder: the argument, else the one already set, else $HOME.
 if [[ -z "$folder" ]] && [[ -e "$target" ]]; then
 	folder="$(value_of WORKSPACE)"
-	[[ -n "$folder" ]] || folder="$(value_of HOME_DIR)"
 fi
 folder="${folder:-${HOME:?is unset: pass the folder to open as an argument}}"
 [[ -d "$folder" ]] || { printf '%s is not a directory\n' "$folder" >&2; exit 1; }
@@ -68,13 +64,7 @@ esac
 
 kept=""
 if [[ -e "$target" ]]; then
-	kept="$(grep -E -v "^(#|\$|($managed|$retired)(=|\$))" "$target" || true)"
-	if grep -qE "^($retired)(=|\$)" "$target"; then
-		printf 'migrated %s from the old layout (HOME_DIR, HOST_*, DISABLE_AUTH, DATA_DIR and the old local image are gone)\n' "$target" >&2
-		if grep -q '^HOST_SHADOW=' "$target"; then
-			printf 'note: the host-shadow file is no longer used; set PASSWORD in %s if you want a sign-in, then delete host-shadow\n' "$target" >&2
-		fi
-	fi
+	kept="$(grep -E -v "^(#|\$|($managed)(=|\$))" "$target" || true)"
 fi
 
 # Assemble beside the target and rename, so a failure leaves the old file intact.

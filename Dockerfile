@@ -38,7 +38,7 @@ ENV LANG=en_US.UTF-8 \
 # package does not stop at a missing library. Grouped by what asks for it.
 #
 # The upgrade comes first: the base image is rebuilt less often than Ubuntu
-# publishes fixes, and the published image is rebuilt every week to take them.
+# publishes fixes, and a rebuild of this clone takes them.
 #
 # The base image's own `ubuntu` account holds uid 1000, the id most hosts give
 # their first user: it goes, so the session account can take it.
@@ -138,7 +138,7 @@ install -d /var/lib/state
 EOF
 
 # Your own additions, baked in at build time: EXTRA_APT_PACKAGES in .env, then
-# `docker compose up -d --build`.
+# `docker compose up -d --wait`.
 ARG EXTRA_APT_PACKAGES=""
 # hadolint ignore=DL3008,SC3040,SC3054
 RUN <<'EOF'
@@ -151,16 +151,9 @@ if [ "${#extra[@]}" -gt 0 ]; then
 fi
 EOF
 
-# Licenses: this repository (MIT), R (GPL-2 or GPL-3), RStudio Server's
-# open-source edition (AGPL-3.0). Ubuntu's packages keep their own, listed in
-# /usr/share/doc/*/copyright.
-LABEL org.opencontainers.image.title="rstudio-server" \
-      org.opencontainers.image.description="R and RStudio Server for one person: a home server, a laptop, a web IDE" \
-      org.opencontainers.image.source="https://github.com/ngsanogo/rstudio-server" \
-      org.opencontainers.image.licenses="MIT AND (GPL-2.0-only OR GPL-3.0-only) AND AGPL-3.0-only"
-
+# No VOLUME instruction: it would create an anonymous volume every time a
+# container starts without the named one compose.yaml mounts on /var/lib/state.
 EXPOSE 8787
-VOLUME ["/var/lib/state"]
 
 # RStudio answers once it listens; with sign-in on, / redirects (302), which
 # curl -f still counts as an answer.
