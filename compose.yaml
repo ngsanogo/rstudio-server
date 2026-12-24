@@ -1,8 +1,9 @@
 # R and RStudio Server for one person. Settings live in .env (see .env.example);
 # scripts/write-env.sh writes the ones that depend on your machine.
 #
-#   docker compose up -d --wait     start, then open http://localhost:8787
-#   docker compose pull             fetch a newer image, then `up -d` again
+#   docker compose up -d --wait     build from this clone, then open http://localhost:8787
+#   git pull && docker compose up -d --wait
+#                                   rebuild after an update
 #
 # Named so `docker compose -p` can run an isolated copy (the tests do).
 name: rstudio-server
@@ -11,14 +12,14 @@ x-workspace: &workspace ${WORKSPACE:?set WORKSPACE in .env to the folder to open
 
 services:
   rstudio:
-    # The published image, rebuilt weekly. To build your own (EXTRA_APT_PACKAGES,
-    # an edited Dockerfile), set IMAGE to a local tag such as rstudio-server:local
-    # and run `docker compose up -d --build`.
-    image: ${IMAGE:-ghcr.io/ngsanogo/rstudio-server:latest}
+    # Built from this clone. IMAGE overrides the tag (the tests do). pull_policy
+    # build: Compose never looks for this name on a registry.
+    image: ${IMAGE:-rstudio-server:local}
     build:
       context: .
       args:
         EXTRA_APT_PACKAGES: ${EXTRA_APT_PACKAGES:-}
+    pull_policy: build
     restart: unless-stopped
     # No container_name, so a second copy can start under another project name.
     # On stop, R sessions are suspended to the state volume and resume on start.

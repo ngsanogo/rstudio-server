@@ -60,6 +60,16 @@ packages_go_to_the_volume() {
 	r_session -e "p <- .libPaths()[1]; stopifnot(identical(p, '/var/lib/state/r-library/$r_minor'), file.access(p, 2) == 0)"
 }
 
+# However the container is started, nothing anonymous is left behind: the image
+# declares no volume, and the stack's only one is the named state.
+no_anonymous_volume() {
+	local declared mounted
+	declared="$(docker image inspect -f '{{len .Config.Volumes}}' "$IMAGE")"
+	[[ "$declared" = 0 ]] || { printf 'the image declares %s VOLUME(s)\n' "$declared"; return 1; }
+	mounted="$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}} {{end}}{{end}}' "$(compose ps -q rstudio)")"
+	[[ "$mounted" = "${project}_state " ]] || { printf 'volumes mounted: %s\n' "$mounted"; return 1; }
+}
+
 opens_without_sign_in() {
 	local url
 	url="$(landing_url "$test_root/$project.jar")"
@@ -162,6 +172,7 @@ new_project rstudio-smoke-open 18787 TZ=Europe/Paris
 check "the session account is ACCOUNT/PUID/PGID, ~/workspace leads to WORKSPACE" account_is_the_configured_one
 check "files in the workspace stay yours" workspace_files_stay_yours
 check "packages go to the volume, writable by the account" packages_go_to_the_volume
+check "no anonymous volume: the only one is the named state" no_anonymous_volume
 check "the IDE opens without a sign-in page" opens_without_sign_in
 check "an R session starts, as the account" an_r_session_starts
 check "RStudio's state stays out of the workspace" session_state_stays_out_of_the_workspace

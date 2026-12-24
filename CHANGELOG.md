@@ -9,10 +9,14 @@ the most-used packages install and that the main workflows run.
 
 ### Breaking
 
+- **No published image.** Clone this repository and
+  `docker compose up -d --wait`: Compose builds `rstudio-server:local` from
+  the Dockerfile. CI no longer pushes to GHCR. Update with `git pull` and
+  `docker compose up -d --wait`.
 - **Settings renamed.** `HOME_DIR` becomes `WORKSPACE`, `HOST_USER` becomes
   `ACCOUNT`, `HOST_UID`/`HOST_GID` become `PUID`/`PGID`. `HOST_SHADOW`,
-  `DISABLE_AUTH` and `DATA_DIR` are gone. Migrate with
-  `scripts/write-env.sh -f`, which keeps your other lines.
+  `DISABLE_AUTH` and `DATA_DIR` are gone. Write a new `.env` with
+  `scripts/write-env.sh`.
 - **Sign-in comes from `PASSWORD`**, no longer from the host's `/etc/shadow`
   or a `host-shadow` file: empty (the default) means no sign-in page and no
   sudo; set, the sign-in page and sudo both ask for it. Delete `host-shadow`.
@@ -33,24 +37,18 @@ the most-used packages install and that the main workflows run.
 
 ### Added
 
-- A published image, `ghcr.io/ngsanogo/rstudio-server` (amd64 and arm64),
-  which `compose.yaml` uses by default. Only an image that passed every test
-  is published, with a provenance attestation; it is rebuilt every Monday with
-  Ubuntu's fixes. Tags: `latest`, `r<version>`, `r<version>-<date>`,
-  `sha-<commit>`.
 - `PASSWORD`, `BIND_ADDRESS` (loopback by default), `LOCALE` (any locale,
-  generated on first start), `EXTRA_APT_PACKAGES` for your own build.
+  generated on first start), `EXTRA_APT_PACKAGES` baked in at build time.
 - R sessions are suspended on `docker compose stop` and resume on start.
 - Python 3 with uv; Quarto and pandoc on the `PATH`; a JDK set up for rJava.
 - The capability suite (`scripts/capability-test.sh`): 140 popular packages
   installed and loaded, and 23 workflows run end to end (documents, Shiny,
   plumber, reticulate, compiled code, Stan, package development, renv, spatial,
   databases, graphics, models, text, parallel, Java, builds from source...).
-- CI on native amd64 and arm64 runners, and a weekly check that opens an issue
-  when R or RStudio Server has a newer release (`scripts/update-versions.sh`
-  applies it).
-- Issue templates (bug, feature, upkeep) and notes for coding agents
-  (`AGENTS.md`).
+- CI on native amd64 and arm64 runners, including a Monday rebuild, and a
+  weekly check that opens an issue when R or RStudio Server has a newer
+  release (`scripts/update-versions.sh` applies it).
+- Notes for coding agents (`AGENTS.md`).
 
 ### Changed
 
@@ -58,12 +56,13 @@ the most-used packages install and that the main workflows run.
   checksum; R packages come from Posit's package manager as binaries for the
   image's Ubuntu release.
 - The README is shorter: start, layout, settings, then the rest. Details stay
-  in `.env.example` and `CONTRIBUTING.md`.
+  in `.env.example`.
 - The README says what the MIT license covers (this repository, not the
   software inside the image) and carries a trademark notice.
 - The image applies Ubuntu's pending package updates when it is built.
-- CodeQL, Trivy (config and image), dependency-review, gitleaks, actionlint
-  and zizmor run on every pull request; `ci-ok` is the one required check.
+- Every pull request is linted (hadolint, shellcheck, actionlint, zizmor,
+  gitleaks) before the image is built and tested; `ci-ok` is the one required
+  check.
 
 ## 0.1.0
 
