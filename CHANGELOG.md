@@ -54,6 +54,7 @@ the most-used packages install and that the main workflows run.
 
 ### Changed
 
+- RStudio Server 2026.12.1-304.
 - R and RStudio Server come from Posit's builds, pinned by version and
   checksum; R packages come from Posit's package manager as binaries for the
   image's Ubuntu release.
